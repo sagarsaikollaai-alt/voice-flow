@@ -10,6 +10,8 @@
 | **Mac** with an Apple chip (M1 or later) | [**Voice-Flow-Mac-arm64.dmg**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-arm64.dmg) |
 | **Mac** with an Intel chip | [**Voice-Flow-Mac-x64.dmg**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-x64.dmg) |
 
+> The Mac version is new and still being tested. Please report anything that goes wrong.
+
 Not sure which Mac you have? Open the Apple menu and choose **About This Mac**.
 
 The first time it opens, Voice Flow downloads its speech models once (2.6 GB). After that it works without internet.
