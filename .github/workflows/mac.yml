@@ -5,7 +5,7 @@ jobs:
   mac:
     strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, arch: arm64 }, { os: macos-15-intel, arch: x64 }] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
