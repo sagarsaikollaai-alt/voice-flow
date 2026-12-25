@@ -11,7 +11,8 @@ async function session(lang, body) {
   run('open', '-n', '-a', '/Applications/Voice Flow.app', '--env', 'VF_DATA=' + data, '--env', 'VF_MODELS=' + models, '--env', 'VF_TRACE=1', '--args', '--use-fake-device-for-media-stream', '--disable-features=AudioServiceSandbox', `--use-file-for-fake-audio-capture=${path.resolve(__dirname, lang + '.wav')}%noloop`);
   for (let i = 0; i < 150 && !log().includes('speech models ready'); i++) await sleep(400);
   check(lang + ': speech models start', log().includes('speech models ready')); await sleep(4000);
-  try { await body({ data, log, db: () => JSON.parse(fs.readFileSync(path.join(data, 'data.json'), 'utf8')) }); } finally { console.log(log().split('\n').filter(Boolean).map(l => '    ' + l.slice(25)).join('\n')); run('open', '-a', 'Voice Flow'); await sleep(800); K.hold(['win']); K.tap(12); K.release(['win']); await sleep(3000); check(lang + ': app quits', run('pgrep', '-f', 'Voice Flow.app/Contents/MacOS').startsWith('ERR')); run('pkill', '-f', 'Voice Flow.app'); }
+  try { await body({ data, log, db: () => JSON.parse(fs.readFileSync(path.join(data, 'data.json'), 'utf8')) }); } finally { console.log(log().split('\n').filter(Boolean).map(l => '    ' + l.slice(25)).join('\n')); run('open', '-a', 'Voice Flow'); await sleep(2500); shot('quit-' + lang); K.hold(['win']); K.tap(12); K.release(['win']);
+    const t = Date.now(), alive = () => !run('pgrep', '-f', 'Voice Flow.app/Contents').startsWith('ERR'); while (alive() && Date.now() - t < 12000) await sleep(200); check(lang + ': app quits', !alive(), Date.now() - t + ' ms ' + (alive() ? run('pgrep', '-fl', 'Voice Flow.app/Contents').slice(0, 300) : '')); run('pkill', '-f', 'Voice Flow.app'); }
 }
 async function dictate(lang, name, press, s) {
   const said = JSON.parse(fs.readFileSync(path.join(__dirname, lang + '.json'), 'utf8')); await fresh(); execFileSync('pbcopy', { input: 'keep me' });
@@ -29,5 +30,13 @@ const long = async (ms, name) => { const k = keysOf(C.DEFAULT.long); K.hold(k); 
   await session('hi', s => dictate('hi', 'hindi', hold, s));
   await session('en', s => dictate('en', 'english', hold, s));
   await session('en', s => dictate('en', 'long-speaking', long, s));
+  // Edit by voice: select text, hold the keys, say the change.
+  execFileSync('say', ['-o', path.join(__dirname, 'edit.wav'), '--data-format=LEI16@48000', '[[slnc 900]] Rewrite this in a polite and formal way. [[slnc 4000]]']);
+  await session('edit', async s => {
+    for (let i = 0; i < 60 && !s.log().includes('text model'); i++) await sleep(500);
+    await fresh(); const before = 'hey send me that file fast ok'; execFileSync('pbcopy', { input: before }); K.hold(['win']); K.tap(9); K.release(['win']); await sleep(500); K.hold(['win']); K.tap(0); K.release(['win']); execFileSync('pbcopy', { input: 'keep me' }); await sleep(400);
+    const k = keysOf(C.DEFAULT.command); K.hold(k); await sleep(4200); shot('edit-bar'); K.release(k); for (let i = 0; i < 200 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500);
+    const got = await doc(); shot('edit'); check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before), got); check('edit by voice: clipboard is given back', run('pbpaste') === 'keep me');
+  });
   console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
 })();

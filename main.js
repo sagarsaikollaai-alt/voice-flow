@@ -54,7 +54,7 @@ const llm = worker(() => {
     fs.symlinkSync(root, link, 'junction'); root = link; flags = ['--preserve-symlinks', '--preserve-symlinks-main'];
   }
   return fork(path.join(root, 'src/llm.mjs'), [path.join(MODELS.startsWith(__dirname) ? root + MODELS.slice(__dirname.length) : MODELS, 'llm/qwen3.5-2b-q4_k_m.gguf')], { ...forkOpt, execArgv: flags, cwd: root });
-}, m => { if (m.ready) llmState = m.ready; if (m.failed && !quitting) { llmState = 'off'; log('llm failed', m.failed); } push(); });
+}, m => { if (m.ready) { llmState = m.ready; log('text model', m.ready); } if (m.failed && !quitting) { llmState = 'off'; log('llm failed', m.failed); } push(); });
 
 // ---- windows ---------------------------------------------------------------
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
