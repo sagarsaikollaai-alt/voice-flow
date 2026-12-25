@@ -1,0 +1,7 @@
+Voice Flow uses these projects:
+- NVIDIA Parakeet TDT 0.6B v2, CC BY 4.0 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), converted to ONNX int8 by the sherpa-onnx project
+- AI4Bharat IndicConformer 600M, MIT (https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual), int8 conversion by Docglasses AI, modified to choose between Hindi and Telugu
+- Qwen3.5 2B, Apache 2.0 (GGUF by Unsloth)
+- sherpa-onnx, Apache 2.0; ONNX Runtime, MIT; llama.cpp, MIT; node-llama-cpp, MIT; Koffi, MIT; Electron, MIT
+- Microsoft Visual C++ runtime files
+- English word list: SCOWL, Copyright 2000-2016 by Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Provided "as is" without express or implied warranty. (via wordlist-english, MIT)

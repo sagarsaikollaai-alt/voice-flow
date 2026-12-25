@@ -1,0 +1,15 @@
+How to add a language to Voice Flow
+===================================
+Mixing with English then works by itself: English words in English letters, everything else in the new language's own letters.
+
+1. Speech model   src/asr.js, src/models.js
+   Add a model that hears the language and returns word times (tokens + timestamps). Mixing needs the times.
+2. Language list  src/languages.js
+   Bengali, Punjabi, Gujarati, Odia, Tamil, Kannada and Malayalam are already listed. For another one add a line with name, alphabet and full stop,
+   and the endings that get glued to English words ("games" + "లో"), if the language does that.
+   Two languages with the same alphabet (Hindi and Marathi) cannot be told apart by their letters: the model must say which one it is.
+   A language written in English letters (Spanish, French) needs more: src/mix.js can no longer see which words are English from the letters.
+3. Numbers        src/numbers.js   optional: number words, so they are typed as digits.
+4. Bar label      ui/bar.js        optional: LABEL.
+5. Check          test/mixdata.js + test/mixscore.js with recordings of the new language, then node --test test/*.test.js
+   Look for two things: no English letters in plain speech of that language, and no sentence going missing when both are spoken.

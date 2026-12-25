@@ -1,0 +1,19 @@
+{
+  "appId": "app.voiceflow.mac",
+  "productName": "Voice Flow",
+  "asar": false,
+  "npmRebuild": false,
+  "electronLanguages": ["en"],
+  "directories": { "output": "dist", "buildResources": "build" },
+  "files": ["main.js", "preload.js", "src/**", "ui/**", "build/indic.patch", "THIRD-PARTY.txt", "node_modules/**", "!**/*.{md,map,ts,mts,cts}"],
+  "mac": {
+    "target": ["dmg"],
+    "icon": "build/icon.png",
+    "category": "public.app-category.productivity",
+    "identity": "-",
+    "hardenedRuntime": false,
+    "gatekeeperAssess": false,
+    "extendInfo": { "NSMicrophoneUsageDescription": "Voice Flow listens while you dictate. Your voice stays on this Mac." }
+  },
+  "dmg": { "title": "Voice Flow", "artifactName": "Voice-Flow-Mac-${arch}.dmg" }
+}

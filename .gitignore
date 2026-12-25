@@ -1,0 +1,7 @@
+node_modules/
+models/
+models-ci/
+dist/
+shots/
+*.log
+.DS_Store

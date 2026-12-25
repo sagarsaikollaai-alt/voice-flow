@@ -1,0 +1,81 @@
+{
+  "name": "voice-flow",
+  "version": "2.2.0",
+  "description": "Free voice typing in English, Hindi and Telugu",
+  "main": "main.js",
+  "scripts": {
+    "test": "node --test test/logic.test.js",
+    "start": "electron ."
+  },
+  "author": "Voice Flow",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "node-llama-cpp": "^3.22.5",
+    "sherpa-onnx-node": "^2.0.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "rcedit": "^5.0.2"
+  },
+  "private": true,
+  "build": {
+    "appId": "app.vaani.desktop",
+    "productName": "Voice Flow",
+    "asar": false,
+    "npmRebuild": false,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "ui/**",
+      "build/voiceflow.ico",
+      "build/indic.patch",
+      "THIRD-PARTY.txt",
+      "node_modules/**",
+      "!node_modules/@node-llama-cpp/win-x64-cuda*/**",
+      "!node_modules/@node-llama-cpp/win-arm64/**",
+      "!**/*.{md,map,ts,mts,cts}"
+    ],
+    "extraFiles": [
+      {
+        "from": "build/runtime",
+        "to": "."
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/voiceflow.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Voice Flow",
+      "artifactName": "Voice-Flow-Setup.exe",
+      "include": "build/installer.nsh",
+      "runAfterFinish": true,
+      "installerIcon": "build/voiceflow.ico",
+      "uninstallDisplayName": "Voice Flow"
+    },
+    "electronDist": "node_modules/electron/dist"
+  }
+}

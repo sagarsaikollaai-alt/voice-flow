@@ -1,0 +1,38 @@
+name: Mac app
+on: [workflow_dispatch, push]
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15, arch: arm64 }, { os: macos-15-intel, arch: x64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-timeout=10000 test/*.test.js
+      - run: npx electron-builder --mac --${{ matrix.arch }} --config build/mac.json --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: Voice-Flow-Mac-${{ matrix.arch }}, path: dist/*.dmg, compression-level: 0, retention-days: 14 }
+      - uses: actions/cache@v4
+        with: { path: models-ci, key: models-1 }
+      - run: node test/mac/models.js models-ci
+      - name: Install like a person would
+        run: |
+          hdiutil attach dist/*.dmg -nobrowse -mountpoint /tmp/vf
+          cp -R "/tmp/vf/Voice Flow.app" /Applications/ && hdiutil detach /tmp/vf
+          codesign --verify --deep --strict "/Applications/Voice Flow.app" && echo signature ok
+          du -sh "/Applications/Voice Flow.app"; ls -la dist/*.dmg; sw_vers
+      - name: Give this throwaway test Mac the permissions a person would click
+        run: |
+          add() { sudo sqlite3 "$1" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags,last_modified) VALUES ('$2','$3',$4,2,4,1,'UNUSED',0,strftime('%s','now'));"; }
+          S="/Library/Application Support/com.apple.TCC/TCC.db"; U="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          add "$S" kTCCServiceAccessibility app.voiceflow.mac 0
+          add "$U" kTCCServiceMicrophone app.voiceflow.mac 0
+          for s in kTCCServiceAccessibility kTCCServicePostEvent kTCCServiceScreenCapture; do add "$S" $s "$(which node)" 1; done
+          sudo pkill tccd || true
+      - run: node test/mac/e2e.js models-ci
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots-${{ matrix.arch }}, path: shots, retention-days: 14 }
