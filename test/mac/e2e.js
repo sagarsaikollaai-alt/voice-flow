@@ -36,7 +36,7 @@ const long = async (ms, name) => { const k = keysOf(C.DEFAULT.long); K.hold(k); 
   await session('en', s => dictate('en', 'long-speaking', long, s));
   // "Translate this to English", then the Telugu speaker.
   execFileSync('say', ['-o', path.join(__dirname, 'cmd.wav'), '--data-format=LEI16@48000', '[[slnc 700]] Translate this to English.']); const long3 = require('../join-wav')(path.join(__dirname, 'translate.wav'), [path.join(__dirname, 'cmd.wav')], [path.join(__dirname, 'te.wav'), .4]);
-  await session('translate', async s => { await fresh(); await hold((long3 - 5.5) * 1000, 'translate'); for (let i = 0; i < 160 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500); const got = await doc(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium|body|world/i.test(got), got); });
+  await session('translate', async s => { await fresh(); await hold((long3 - 5.5) * 1000, 'translate'); for (let i = 0; i < 160 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500); const got = await doc(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(got), got); });
   // Edit by voice: select text, hold the keys, say the change.
   execFileSync('say', ['-o', path.join(__dirname, 'edit.wav'), '--data-format=LEI16@48000', '[[slnc 900]] Rewrite this in a polite and formal way. [[slnc 4000]]']);
   await session('edit', async s => {

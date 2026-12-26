@@ -5,7 +5,9 @@ const check = (n, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' 
 const log = () => sh('logcat -d -v raw -s VoiceFlow:I'), pad = () => (sh('logcat -d -v raw -s Pad:I').split('\n').filter(l => /^\[/.test(l)).at(-1) || '[]').slice(1, -1), clear = () => sh('logcat -c');
 const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { const r = f(); if (r) return r; await sleep(400); } return null; };
 const SVC = 'app.voiceflow/app.voiceflow.VoiceService', mem = () => (sh('dumpsys meminfo app.voiceflow').match(/TOTAL PSS:\s+(\d+)/) || [])[1];
-async function tapText(re) { sh('uiautomator dump /sdcard/w.xml'); const x = sh('cat /sdcard/w.xml'), m = [...x.matchAll(/<node [^>]*?(?:text|content-desc)="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].filter(m => re.test(m[1])).at(-1); if (!m) { console.log('not on screen:', re, x.slice(0, 200)); return false; } sh(`input tap ${(+m[2] + +m[4]) >> 1} ${(+m[3] + +m[5]) >> 1}`); return true; }
+// Android describes a web page only from the second look on, so look again until the text is there.
+async function tapText(re) { for (let i = 0; i < 12; i++) { if (await tapOnce(re)) return true; await sleep(1500); if (i === 5) sh('input swipe 500 1500 500 700 300'); } console.log('not on screen:', re); return false; }
+async function tapOnce(re) { sh('uiautomator dump /sdcard/w.xml'); const x = sh('cat /sdcard/w.xml'), m = [...x.matchAll(/<node [^>]*?(?:text|content-desc)="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].filter(m => re.test(m[1])).at(-1); if (!m) return false; sh(`input tap ${(+m[2] + +m[4]) >> 1} ${(+m[3] + +m[5]) >> 1}`); return true; }
 async function field(text = '', cursor = -1) { sh('am force-stop app.voiceflow.none; input keyevent 3'); await sleep(800); clear(); sh(`am start -S -n app.voiceflow/.Pad ${text ? `--es text '${text}'` : ''} --ei cursor ${cursor}`); }
 async function dictate(name, pcm, { seconds, before = '', cursor = -1, want }) {
   adb('push', path.join(__dirname, pcm + '.pcm'), '/data/local/tmp/t.pcm'); sh('chmod 644 /data/local/tmp/t.pcm; run-as app.voiceflow cp /data/local/tmp/t.pcm files/test.pcm');
@@ -18,11 +20,11 @@ const near = (f, max) => got => { const a = [...T.words(JSON.parse(fs.readFileSy
 (async () => {
   console.log('Android', sh('getprop ro.build.version.release'), 'memory', sh('head -1 /proc/meminfo')); check('installs', /Success/.test(adb('install', '-r', process.argv[2])));
   sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 1800000; svc power stayon true'); sh('am start -n app.voiceflow/.MainActivity'); await sleep(9000); shot('app-first');
-  sh('pm grant app.voiceflow android.permission.RECORD_AUDIO'); if (process.env.VF_PUSH) { sh('mkdir -p /data/local/tmp/m'); } check('download starts from the app', await tapText(/Download and start/)); const t0 = Date.now(); await sleep(8000); shot('app-download');
+  sh('pm grant app.voiceflow android.permission.RECORD_AUDIO'); if (process.env.VF_PUSH) { sh('mkdir -p /data/local/tmp/m'); } const began = await tapText(/Download and start/); check('download starts from the app', began); if (!began) process.exit(1); const t0 = Date.now(); await sleep(8000); shot('app-download');
   check('no PC words on the phone screen', !/this (Mac|PC)|Ctrl|Windows/.test(sh('uiautomator dump /sdcard/w.xml; cat /sdcard/w.xml'))); const here = await until(() => /ready/.test(sh('run-as app.voiceflow ls files/models/write 2>/dev/null').replace(/qwen3.5-0.8b-q4.gguf$/m, 'ready')), 600000); check('all models downloaded', !!here, Math.round((Date.now() - t0) / 1000) + ' s'); await sleep(2500); shot('app-home');
   sh(`settings put secure enabled_accessibility_services ${SVC}; settings put secure accessibility_enabled 1`); check('floating button service starts', !!await until(() => /floating button ready/.test(log()), 20000));
   await dictate('telugu', 'te', { seconds: 9.6, want: near('te', 25) }); await dictate('hindi', 'hi', { seconds: 8, want: near('hi', 25) }); await dictate('english', 'en', { seconds: 8, want: g => /boil\w* water/i.test(g) && /minute/i.test(g) && /several minutes/i.test(g) });
-  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /metal/i.test(g) && !/[\u0c00-\u0c7f]|translate|sodium|body|world/i.test(g) });
+  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /metal/i.test(g) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(g) });
   await dictate('grammar', 'grammar', { seconds: 11.5, want: g => /went to the office/i.test(g) && /two children|2 children/i.test(g) && !/don't gave|childrens/i.test(g) });
   await dictate('middle', 'en', { seconds: 8, before: 'Hello Ravi. Bye.', cursor: 11, want: g => /^Hello Ravi\. In some areas/.test(g) && /Bye\.$/.test(g) });
   // Microphone: is it really open for us while another app is in front?

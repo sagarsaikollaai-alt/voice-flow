@@ -31,7 +31,7 @@ class MainActivity : Activity(), Core.Listener {
     override fun onResume() { super.onResume(); core.refresh() }
     override fun onDestroy() { core.listeners.remove(this); web.destroy(); super.onDestroy() }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) { core.refresh(); if (r.isNotEmpty() && r[0] != 0 && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) details() }
-    override fun state(json: String) = web.evaluateJavascript("fromNative('state',$json)", null)
+    override fun state(json: String) = web.evaluateJavascript("window.fromNative&&fromNative('state',$json)", null)
     override fun answer(id: Int, json: String) = web.evaluateJavascript("answer($id,$json)", null)
     private fun details() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
     private inner class Bridge {
