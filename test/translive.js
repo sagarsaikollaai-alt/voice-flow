@@ -7,7 +7,7 @@ const chrf = eval('(' + fs.readFileSync(path.join(__dirname, 'translate.mjs'), '
 const read = f => { const x = s.readWave(f).samples, t = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0) * .06; let a = 0, b = x.length; while (Math.abs(x[a]) < t) a++; while (Math.abs(x[b - 1]) < t) b--; return x.slice(Math.max(0, a - 800), b + 800).map(v => v / t * .03); };
 const tsv = l => fs.readFileSync(path.join(R, 'fleurs', l, 'test.tsv'), 'utf8').split('\n').map(x => x.split('\t')).filter(r => r[2]);
 (async () => {
-  const en = eng('asr.js', ['en']), ind = eng('asr.js', ['indic']), nmt = eng('nmt.js', [path.join(process.env.VF_MODELS ||= path.join(require('os').homedir(), '.voiceflow/models'), 'translate')]), E = samples => en({ samples }), I = samples => ind({ samples }); await Promise.all([en({}), ind({}), nmt({})]);
+  const en = eng('asr.js', ['en']), ind = eng('asr.js', ['indic']), nmt = eng('nmt.js', [path.join(process.env.VF_MODELS ||= path.join(require('os').homedir(), '.voiceflow/models'), 'translate')]), E = (samples, at) => en({ samples, at }), I = (samples, at) => ind({ samples, at }); await Promise.all([en({}), ind({}), nmt({})]);
   const ref = new Map(tsv('en_us').map(r => [r[0], r[2]])), rows = tsv(lang + '_in').filter(r => ref.has(r[0]) && fs.existsSync(path.join(D, r[1])) && +r[5] < 16000 * 11 && fs.statSync(path.join(D, r[1])).size >= +r[5] * 2), sum = []; let missed = 0; const waits = [];
   for (let i = +first; i < Math.min(rows.length, +first + +count); i++) {
     const plain = process.env.PLAIN, cmd = plain ? new Float32Array(0) : read(path.join(R, 'cmd', `c${i % 8}.wav`)), gap = new Float32Array([1600, 4800, 9600][i % 3]), x = Float32Array.from([...cmd, ...gap, ...read(path.join(D, rows[i][1]))]);

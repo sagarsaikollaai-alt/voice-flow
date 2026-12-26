@@ -10,5 +10,7 @@ h1{font-size:27px}.head{flex-wrap:wrap}.stats{gap:6px}.stat{padding:5px 11px;fon
 .act button,.plain{padding:8px 13px;font-size:13px}.search{width:100%}
 .cards{grid-template-columns:1fr}.tabs{gap:16px;overflow-x:auto;white-space:nowrap}
 .set{gap:16px}.sw{width:48px;height:28px}.sw:after{width:22px;height:22px}.sw:checked:after{left:23px}
-.need{flex-direction:column;align-items:stretch}.need .col{display:flex;gap:8px}.need .col .btn{flex:1}.setup{margin:4vh auto 0}.setup .btn{width:100%;padding:13px}
+.need{flex-direction:column;align-items:stretch}.need .col{display:flex;gap:8px}.need .col .btn{flex:1}
 dialog{width:calc(100vw - 32px);padding:20px}.pad{flex-direction:column;height:auto}.pad aside{width:auto;display:flex;gap:6px}.pad aside button{width:auto;max-width:44vw;border:1px solid var(--line)}.pad textarea{min-height:46vh}
+
+.keyrow{flex-wrap:wrap;justify-content:flex-end;max-width:46vw}.set .btn{padding:9px 12px;font-size:13px}.need .col .plain{flex:1 1 100%}.tick{display:none}

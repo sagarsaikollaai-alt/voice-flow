@@ -14,13 +14,14 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci --no-audit --no-fund
       - run: test -f node_modules/electron/dist/electron.exe || node node_modules/electron/install.js
+      - run: node tools/voice.js
       - run: node --test --test-timeout=10000 test/*.test.js
       - run: npx electron-builder --win --x64 --publish never
       - run: ls -l dist/*.exe && sha256sum dist/*.exe
       - uses: actions/upload-artifact@v4
         with: { name: Voice-Flow-Windows, path: dist/Voice-Flow-Setup.exe, compression-level: 0, retention-days: 14, if-no-files-found: error }
       - uses: actions/cache@v4
-        with: { path: models-ci, key: models-win-2 }
+        with: { path: models-ci, key: models-win-3 }
       - run: node test/mac/models.js models-ci
       - name: Install the public version, then update it like a person would
         shell: pwsh

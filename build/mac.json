@@ -15,11 +15,12 @@
     "preload.js",
     "src/**",
     "ui/**",
-    "build/indic.patch",
+    "voice/**",
     "THIRD-PARTY.txt",
     "node_modules/**",
     "!**/*.{md,map,ts,mts,cts}",
-    "!node_modules/onnxruntime-node/bin/napi-v6/{win32,linux}/**"
+    "!node_modules/onnxruntime-node/bin/napi-v6/{win32,linux}/**",
+    "!node_modules/node-llama-cpp/llama/gitRelease.bundle"
   ],
   "mac": {
     "target": [

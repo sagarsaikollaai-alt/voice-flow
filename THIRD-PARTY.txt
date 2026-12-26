@@ -1,8 +1,10 @@
 Voice Flow uses these projects:
-- NVIDIA Parakeet TDT 0.6B v2, CC BY 4.0 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), converted to ONNX int8 by the sherpa-onnx project
-- AI4Bharat IndicConformer 600M, MIT (https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual), int8 conversion by Docglasses AI, modified to choose between Hindi and Telugu
-- Qwen3.5 2B, Apache 2.0 (GGUF by Unsloth)
+- NVIDIA Parakeet TDT 110M, CC BY 4.0, ONNX int8 from https://huggingface.co/akm9191/sherpa-onnx-parakeet-tdt-110m-int8. Changed for Voice Flow: weights rounded so the file is smaller to download (tools/slim.js). Comes with the app
+- NVIDIA Parakeet TDT 0.6B v2, CC BY 4.0 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), converted to ONNX int8 by the sherpa-onnx project. Optional
+- AI4Bharat IndicConformer 120M Telugu and Hindi, MIT, ONNX int8 by csndhanasekar and daxpatel235 on Hugging Face, weights rounded in the same way. Optional
+- In versions before 2.4: AI4Bharat IndicConformer 600M, MIT (https://huggingface.co/ai4bharat/indic-conformer-600m-multilingual), int8 conversion by Docglasses AI, modified to choose between Hindi and Telugu
+- Qwen3.5 0.8B and 2B, Apache 2.0 (GGUF by Unsloth)
 - sherpa-onnx, Apache 2.0; ONNX Runtime, MIT; llama.cpp, MIT; node-llama-cpp, MIT; Koffi, MIT; Electron, MIT
 - Microsoft Visual C++ runtime files
 - English word list: SCOWL, Copyright 2000-2016 by Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Provided "as is" without express or implied warranty. (via wordlist-english, MIT)
-- AI4Bharat IndicTrans2 200M (Indian languages to English), MIT (https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M), ONNX int8 by hari31416; ONNX Runtime for Node, MIT
+- AI4Bharat IndicTrans2 200M (Indian languages to English), MIT (https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M), ONNX int8 by hari31416, weights rounded in the same way; ONNX Runtime for Node, MIT

@@ -20,7 +20,18 @@
 
 Not sure which Mac you have? Open the Apple menu and choose **About This Mac**.
 
-The first time it opens, Voice Flow downloads its speech models once (2.9 GB on a computer, 1.2 GB on a phone). After that it works without internet.
+**English works right after installing, with nothing more to download.** Add only what you want, inside the app:
+
+| Extra | Download |
+|---|---|
+| Telugu | 60 MB |
+| Hindi | 60 MB |
+| Translate to English | 121 MB |
+| Fix my English grammar | 533 MB |
+| Edit by voice (Windows and Mac) | 1.3 GB |
+| More accurate English (Windows and Mac) | 661 MB |
+
+Everything runs on your own device and works without internet once it is added.
 
 **On Windows**
 
@@ -83,17 +94,17 @@ Voice Flow is not signed with a paid developer certificate, so your computer sho
 
 **Android**
 1. Open `Voice-Flow-Android.apk` on your phone. If asked, allow your browser to install apps.
-2. Open Voice Flow, allow the microphone and download the speech models. Use Wi-Fi.
+2. Open Voice Flow, allow the microphone, and add Telugu or Hindi if you speak them.
 3. Tap **Turn on**, find Voice Flow in the list and switch it on. This is what shows the floating button and types for you.
 4. If the phone says **Restricted setting**: open the phone's **App info** for Voice Flow, tap the three dots at the top, choose **Allow restricted settings**, then do step 3 again.
 5. Tap any text field, tap the button, speak, and tap it again.
 
 ## You need
 
-**Windows and Mac:** about 4 GB of free disk space for setup, 8 GB of memory (16 GB is better) and a microphone.
+**Windows and Mac:** about 1 GB of free disk space (more for the larger extras), 8 GB of memory (16 GB is better) and a microphone.
 
-**Android:** Android 8 or later, 4 GB of memory and 2 GB of free space.
+**Android:** Android 8 or later, 4 GB of memory and 500 MB of free space.
 
 ## Credits
 
-Speech: [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat) (MIT) and [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0). Translation: [AI4Bharat IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M) (MIT). Text: Qwen3.5 (Apache 2.0). The recordings in `test/mac` are from Google's [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0), with silence added. See [THIRD-PARTY.txt](THIRD-PARTY.txt) for the rest.
+Speech: [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat) (MIT) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0). Translation: [AI4Bharat IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M) (MIT). Text: Qwen3.5 (Apache 2.0). The recordings in `test/mac` are from Google's [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0), with silence added. See [THIRD-PARTY.txt](THIRD-PARTY.txt) for the rest.

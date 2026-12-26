@@ -1,6 +1,6 @@
 // The brain of the phone app. Runs in a hidden page and uses the same language rules as the PC app (src/). Native gives it sound, engines and storage.
 const T = require('../src/text'), { Stream, RATE } = require('../src/stream'), { settle, pair, translation, join } = require('../src/language'), { script, which, stop } = require('../src/languages');
-const { convert } = require('../src/numbers'), { words } = require('../src/words'), { prompt } = require('../src/prompts'), { prepare, tidyEnglish, TAG_ID } = require('../src/nmt-text'), MODELS = require('./models');
+const { convert } = require('../src/numbers'), { words } = require('../src/words'), { prompt } = require('../src/prompts'), { prepare, tidyEnglish, TAG_ID } = require('../src/nmt-text'), MODELS = require('../src/packs').filter(f => f.only !== 'pc');
 const N = window.Native, log = (...a) => N.log(a.join(' '));
 
 // ---- calls into native: each gets a number, the answer comes back through done() ----
@@ -9,19 +9,20 @@ const call = (what, args = {}) => new Promise((ok, no) => { waiting.set(++seq, {
 const done = (id, result, error) => { const w = waiting.get(id); waiting.delete(id); if (w) error ? w.no(new Error(error)) : w.ok(result); };
 
 const DEFAULTS = {
-  settings: { languages: { en: true, te: true, hi: true }, sounds: true, ignorePc: true, cleanup: true, numbers: true, mixed: true, always: false, saveHistory: true },
+  settings: { languages: { en: true, te: true, hi: true }, sounds: true, ignorePc: true, cleanup: true, numbers: true, mixed: true, always: false, saveHistory: true, asked: false },
   tones: { personal: 'casual', work: 'formal', email: 'formal', other: 'formal' }, dictionary: [], snippets: [], notes: [], history: [], totals: { words: 0, seconds: 0, days: {} },
 };
 let db; try { const j = JSON.parse(N.load() || '{}'); db = { ...DEFAULTS, ...j, settings: { ...DEFAULTS.settings, ...j.settings, languages: { ...DEFAULTS.settings.languages, ...j.settings?.languages } }, tones: { ...DEFAULTS.tones, ...j.tones } }; } catch { db = structuredClone(DEFAULTS); }
 const save = () => N.save(JSON.stringify(db));
-let phone = { memory: 0, mic: false, typing: false, missing: null, version: '' }, setup = null, busy = false, lastLang = '';
-const L = () => db.settings.languages, spoken = () => ['te', 'hi'].filter(l => L()[l]);
-// Which downloads these settings need. Grammar needs a phone with enough memory.
-const packs = () => [...(L().en ? ['en'] : []), ...spoken(), ...(spoken().length ? ['translate'] : []), ...(canWrite() && db.settings.cleanup ? ['write'] : [])];
-const canWrite = () => !phone.memory || phone.memory >= 3e9;
-const wanted = () => MODELS.filter(f => packs().includes(f.pack)), missing = () => phone.missing ? wanted().filter(f => phone.missing.includes(f.to)) : [];
-const ready = () => !!phone.missing && !missing().filter(f => f.pack !== 'write').length;
-const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, setup: ready() ? null : setup || { total: wanted().reduce((s, f) => s + f.size, 0), done: 0, step: 'waiting' }, more: ready() && missing().length ? setup || { step: 'waiting', done: 0, total: missing().reduce((s, f) => s + f.size, 0) } : null, ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), version: phone.version });
+let phone = { memory: 0, mic: false, typing: false, missing: null, english: false, version: '' }, busy = false, lastLang = '';
+const getting = {}, of = p => MODELS.filter(f => f.pack === p), PACKS = [...new Set(MODELS.map(f => f.pack))], size = l => l.reduce((s, f) => s + f.size, 0);
+const missing = p => of(p).filter(f => !phone.missing || phone.missing.includes(f.to)), have = p => !missing(p).length;
+// A language counts when its voice is here and it is not switched off. English comes with the app.
+const L = () => { const s = db.settings.languages, l = { te: s.te && have('te'), hi: s.hi && have('hi') }; return { ...l, en: s.en || !l.te && !l.hi }; }, spoken = () => ['te', 'hi'].filter(l => L()[l]);
+const canWrite = () => !phone.memory || phone.memory >= 3e9; // grammar needs a phone with enough memory
+const ready = () => !!phone.english;
+const packs = () => Object.fromEntries(PACKS.map(p => [p, { size: size(of(p)), have: have(p), ...getting[p] }]));
+const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, packs: packs(), ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), version: phone.version });
 const push = () => N.emit('state', JSON.stringify(view()));
 
 // ---- hearing ------------------------------------------------------------------
@@ -50,6 +51,7 @@ async function transcribe(s) {
   return { lang, raw: join(p, lang) };
 }
 async function translate(parts) {
+  if (!have('translate') && parts.some(p => p.lang !== 'en')) throw new Error('First add “Translate to English” in the Voice Flow app');
   const out = []; for (const p of parts) out.push(p.lang === 'en' ? p.text : tidyEnglish((await call('translate', { text: prepare(p.text, p.lang), tag: TAG_ID[p.lang] })).toString()));
   return { lang: 'en', raw: out.join(' '), said: parts.map(p => p.text).join(' '), translated: parts.some(p => p.lang !== 'en') };
 }
@@ -57,7 +59,7 @@ async function translate(parts) {
 async function polish(raw, lang, app, translated) {
   if (translated) raw = T.sentenceCase(raw);
   let s = T.applyDictionary(lang === 'en' ? T.removeFillers(raw) : raw, db.dictionary); const whole = T.exactSnippet(s, db.snippets); if (whole) return whole.text;
-  if (db.settings.cleanup && lang === 'en' && canWrite() && !missing().some(f => f.pack === 'write') && T.count(raw) >= 3) {
+  if (db.settings.cleanup && lang === 'en' && canWrite() && have('write') && T.count(raw) >= 3) {
     const out = [], until = Date.now() + 25000;
     for (const part of T.chunks(raw, 300)) {
       let fixed = T.removeFillers(part); try { if (Date.now() < until) { const p = prompt({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }), r = (await call('write', { system: p.system, prompt: p.prompt, max: Math.min(p.max, 60 + T.count(part) * 3), ms: until - Date.now() })).trim(); if (T.acceptCleanup(part, r, 'en') && (!translated || T.faithful(part, r))) fixed = r; else log('correction not used'); } } catch (e) { log('grammar', e.message); }
@@ -83,17 +85,21 @@ async function finish(app) {
   } catch (e) { log('dictation', e.stack || e.message); N.finished('', e.message); } finally { busy = false; }
 }
 // ---- downloads ------------------------------------------------------------------
-async function download() {
-  if (setup?.going) return; const todo = missing(), total = wanted().reduce((s, f) => s + f.size, 0), before = total - todo.reduce((s, f) => s + f.size, 0); setup = { going: true, step: 'Starting', done: before, total }; push();
-  try { await call('download', { files: todo, before }); setup = null; } catch (e) { setup = { step: 'waiting', done: setup?.done || 0, total, error: e.message === 'paused' ? '' : e.message }; } push();
+let now = '', queue = Promise.resolve();
+function pack(p, act) {
+  if (!PACKS.includes(p)) return; const g = getting[p];
+  if (act === 'stop') { if (now === p) N.pause(); else delete getting[p]; return push(); }
+  if (act === 'remove') { if (g?.step) return; return queue = queue.then(() => call('remove', { pack: p, files: of(p).map(f => f.to) })).catch(e => log('remove', e.message)); }
+  if (act !== 'get' || g?.step || have(p)) return; const files = missing(p), total = size(of(p)), before = total - size(files); getting[p] = { step: 'Waiting', done: before, total }; if (p in db.settings.languages) { db.settings.languages[p] = true; save(); } push();
+  queue = queue.then(async () => { if (!getting[p]) return; now = p; try { await call('download', { files, before }); phone.missing = (phone.missing || []).filter(t => !files.some(f => f.to === t)); delete getting[p]; log('added', p); } catch (e) { if (e.message === 'paused') delete getting[p]; else getting[p] = { error: e.message }; } now = ''; update({}); });
 }
-const progress = (n, step) => { if (setup) { setup.done = n; setup.step = step; push(); } };
-const update = p => { Object.assign(phone, p); N.settings(JSON.stringify({ ...db.settings, packs: packs(), ready: ready() })); push(); };
+const progress = (n, step) => { if (now && getting[now]) { getting[now].done = n; getting[now].step = step; push(); } };
+const update = p => { Object.assign(phone, p); N.settings(JSON.stringify({ ...db.settings, packs: Object.keys(L()).filter(l => L()[l]), ready: ready() })); push(); };
 // ---- calls from the visible page --------------------------------------------------
 const LIMITS = { dictionary: ['word', 'heard'], snippets: ['trigger', 'text'], notes: ['text'] };
 const API = {
-  state: view, settings(p) { for (const k in p) if (k in DEFAULTS.settings) db.settings[k] = p[k]; if (!Object.values(L()).some(Boolean)) L().en = true; save(); update({}); },
-  tone(c, t) { if (c in db.tones) { db.tones[c] = t; save(); push(); } }, setup: a => { a === 'pause' ? N.pause() : download(); },
+  state: view, settings(p) { for (const k in p) if (k in DEFAULTS.settings) db.settings[k] = p[k]; save(); update({}); },
+  tone(c, t) { if (c in db.tones) { db.tones[c] = t; save(); push(); } }, pack,
   put(list, item) { if (!LIMITS[list]) return; const c = { id: item.id || Date.now(), at: Date.now() }; for (const k of LIMITS[list]) c[k] = String(item[k] || '').slice(0, 20000); const i = db[list].findIndex(x => x.id === c.id); i < 0 ? db[list].unshift(c) : db[list][i] = c; save(); push(); return c.id; },
   remove(list, id) { if (LIMITS[list] || list === 'history') { db[list] = id === 'all' ? [] : db[list].filter(x => x.id !== id); save(); push(); } },
 };

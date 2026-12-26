@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 const DEFAULTS = {
-  settings: { chords: { ...chords.DEFAULT }, language: 'auto', ignorePc: true, sounds: true, cleanup: true, numbers: true, mixed: true, showBar: false, mic: '', startup: false, saveHistory: true, name: '' },
+  settings: { chords: { ...chords.DEFAULT }, language: 'auto', ignorePc: true, sounds: true, cleanup: true, numbers: true, mixed: true, showBar: false, mic: '', startup: false, saveHistory: true, name: '', asked: false },
   tones: { personal: 'casual', work: 'formal', email: 'formal', other: 'formal' },
   dictionary: [], snippets: [], notes: [], history: [], totals: { words: 0, seconds: 0, days: {} },
 };
@@ -25,7 +25,7 @@ const save = () => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(db)); fs.ren
 // Test mode: key states come from the test, nothing is typed into other apps.
 const DRY = !!process.env.VF_DRY; if (DRY) globalThis.dryKeys = {};
 const MODELS = models.dir();
-let ready = false, setup = null, job = null; // setup: first-launch model download
+let ready = false; const getting = {}; // getting: downloads under way or stopped by an error, by pack
 let needs = { mic: false, typing: false }; // Mac permissions still missing
 let main, bar, tray, quitting = false, llmState = 'loading', busy = false, last = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,13 +34,16 @@ const log = (...a) => { try { fs.appendFileSync(path.join(DIR, 'voiceflow.log'),
 // ---- model processes -------------------------------------------------------
 function worker(start, onEvent) {
   let child, n = 0; const wait = new Map();
+  const drop = why => { for (const w of wait.values()) { clearTimeout(w.t); w.no(new Error(why)); } wait.clear(); };
   const up = () => {
-    child = start();
+    const c = child = start();
     child.on('message', m => { const w = wait.get(m.id); if (!w) return onEvent?.(m); wait.delete(m.id); clearTimeout(w.t); m.error ? w.no(new Error(m.error)) : w.ok(m.result); });
     child.stderr?.on('data', d => log('worker', String(d).slice(0, 300)));
-    child.on('exit', c => { child = null; onEvent?.({ failed: 'stopped with code ' + c }); for (const w of wait.values()) { clearTimeout(w.t); w.no(new Error('The speech engine stopped (' + c + ')')); } wait.clear(); });
+    child.on('exit', code => { if (child !== c) return; child = null; onEvent?.({ failed: 'stopped with code ' + code }); drop('The speech engine stopped (' + code + ')'); });
   };
-  return { up, stop: () => child?.kill(), ask: (m, ms) => new Promise((ok, no) => { if (!child) up(); const id = ++n; wait.set(id, { ok, no, t: setTimeout(() => { wait.delete(id); no(new Error('Timed out')); }, ms) }); child.send({ ...m, id }); }) };
+  // end: stops it for good until the next question. Resolves once its files are free.
+  const end = () => new Promise(ok => { const c = child; child = null; drop('Changed, please say that again'); if (!c) return ok(); c.once('exit', ok); c.kill(); });
+  return { up, end, stop: () => child?.kill(), ask: (m, ms) => new Promise((ok, no) => { if (!child) up(); const id = ++n; wait.set(id, { ok, no, t: setTimeout(() => { wait.delete(id); no(new Error('Timed out')); }, ms) }); child.send({ ...m, id }); }) };
 }
 const forkOpt = { env: { ...process.env, VF_MODELS: MODELS }, serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true };
 const asr = Object.fromEntries(['en', 'indic'].map(r => [r, worker(() => fork(path.join(__dirname, 'src/asr.js'), [r], forkOpt))]));
@@ -53,7 +56,8 @@ const llm = worker(() => {
     try { if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link); } catch {}
     fs.symlinkSync(root, link, 'junction'); root = link; flags = ['--preserve-symlinks', '--preserve-symlinks-main'];
   }
-  return fork(path.join(root, 'src/llm.mjs'), [path.join(MODELS.startsWith(__dirname) ? root + MODELS.slice(__dirname.length) : MODELS, 'llm/qwen3.5-2b-q4_k_m.gguf')], { ...forkOpt, execArgv: flags, cwd: root });
+  const file = models.of(models.writer(MODELS))[0].to;
+  return fork(path.join(root, 'src/llm.mjs'), [path.join(MODELS.startsWith(__dirname) ? root + MODELS.slice(__dirname.length) : MODELS, file)], { ...forkOpt, execArgv: flags, cwd: root });
 }, m => { if (m.ready) { llmState = m.ready; log('text model', m.ready); } if (m.failed && !quitting) { llmState = 'off'; log('llm failed', m.failed); } push(); });
 
 const nmt = worker(() => fork(path.join(__dirname, 'src/nmt.js'), [path.join(MODELS, 'translate')], forkOpt));
@@ -87,7 +91,9 @@ function setBar(state, extra = {}) {
   bar.setIgnoreMouseEvents(DRY || state !== 'locked');
   if (state === 'note') barTimer = setTimeout(() => setBar('idle'), 3200);
 }
-const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, setup, ready, needs, llm: llmState, version: app.getVersion() });
+const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, packs: packs(), better: models.have(MODELS, 'better'), ready, needs, llm: llmState, version: app.getVersion() });
+// What can be added, how big it is, and how far a download is.
+const packs = () => Object.fromEntries(models.PACKS.map(p => [p, { size: models.size(p), have: models.have(MODELS, p) || models.old(MODELS) && (p === 'te' || p === 'hi'), keep: models.old(MODELS) && (p === 'te' || p === 'hi'), ...getting[p] }]));
 const push = () => main && !main.isDestroyed() && main.webContents.send('state', view());
 
 // ---- dictation -------------------------------------------------------------
@@ -143,14 +149,15 @@ const chime = kind => { if (db.settings.sounds) bar.webContents.send('chime', ki
 // With sounds on, the start tone plays first and the PC goes quiet right after it.
 let muteTimer; const hush = () => { clearTimeout(muteTimer); quiet.restore(); };
 let live = null, taking = null, lastLang = '';
+const spoken = () => models.speaks(MODELS).length ? db.settings.language : 'en';
 function listen() {
-  const lang = db.settings.language, s = { samples: 0, peak: 0, streams: {} };
-  const make = (r, o) => { s.streams[r] = new Stream(samples => asr[r].ask({ samples }, 120000), o); };
+  const lang = spoken(), s = { samples: 0, peak: 0, streams: {} };
+  const make = (r, o) => { s.streams[r] = new Stream((samples, at) => asr[r].ask({ samples, at, last: lastLang }, 120000), o); };
   if (lang !== 'indic') make('en', EN);
   if (lang !== 'en') make('indic', INDIC);
   if (!s.streams.en) make('en', EN); // spoken edit instructions are always English
   if (lang === 'auto') pair(s.streams.en, s.streams.indic, lastLang, l => { if (live === s) bar.webContents.send('guess', l); }, habit());
-  live = s;
+  s.pair = lang === 'auto'; live = s;
 }
 const add = (s, x) => { if (db.settings.sounds && s.samples < RATE) removeTone(x); s.samples += x.length; for (const v of x) if (v > s.peak) s.peak = v; for (const k in s.streams) s.streams[k].push(x); };
 ipcMain.on('pcm', (e, b) => { const s = taking?.s || live; if (s && e.sender === bar.webContents) add(s, new Float32Array(b)); });
@@ -160,8 +167,8 @@ ipcMain.on('audio-end', (e, r) => { if (e.sender === bar.webContents) taking?.en
 // A small lean towards the languages this person actually uses.
 const habit = () => { const h = db.history.filter(x => x.mode === 'dictate').slice(0, 30); return h.length < 5 ? 0 : 0.06 * (h.filter(x => x.lang === 'en').length / h.length - 0.5); };
 async function transcribe(s, mode) {
-  if (mode === 'dictate') { const t = await translation(s.streams.en, s.streams.indic).catch(e => { log('translation', e.message); return null; }); if (t?.parts.length) return translate(t.parts); }
-  const want = mode !== 'dictate' ? 'en' : db.settings.language;
+  if (mode === 'dictate' && s.streams.indic) { const t = await translation(s.streams.en, s.streams.indic).catch(e => { log('translation', e.message); return null; }); if (t?.parts.length) return translate(t.parts); }
+  const want = mode !== 'dictate' || !s.streams.indic ? 'en' : !s.pair ? 'indic' : 'auto';
   if (want === 'auto') return settle(s.streams.en, s.streams.indic, lastLang, habit(), db.settings.mixed);
   s.streams[want].release(); // it may have been paused while guessing the language
   const p = await s.streams[want].finish(), lang = want === 'en' ? 'en' : decide([], p).lang;
@@ -170,7 +177,7 @@ async function transcribe(s, mode) {
 // Everything after "translate this to English" comes out in English, whatever language it was said in.
 async function translate(parts) {
   const said = parts.map(p => p.text).join(' '); if (parts.every(p => p.lang === 'en')) return { lang: 'en', margin: 0, raw: said, said, translated: true, alt: Promise.resolve('') };
-  if (models.missing(MODELS, models.LATER).length) throw new Error('The translation model is still downloading. Try again in a few minutes');
+  if (!models.have(MODELS, 'translate')) throw new Error('Add “Translate to English” in Settings first');
   const out = await nmt.ask({ parts }, 60000); return { lang: 'en', margin: 0, raw: out.join(' '), said, translated: true, alt: Promise.resolve(said) };
 }
 ipcMain.on('bar-action', (_, a) => { log('bar button', a); if (keys.state === 'locked' || keys.state === 'locking') { const m = keys.mode; keys.reset(); keys.emit(a === 'done' ? 'stop' : 'cancel', m); } });
@@ -237,9 +244,10 @@ async function handle(mode, s, where, t0) {
     if (mode !== 'command') lastLang = lang;
     let text;
     if (mode === 'command') {
-      if (!['gpu', 'cpu'].includes(llmState)) throw new Error('The text model is still loading');
+      if (!['gpu', 'cpu', 'none'].includes(llmState)) throw new Error('The text model is still loading');
       if (picked.length > 6000) throw new Error('That selection is too long to edit');
       const cmd = script(picked, '') && T.asksEnglish(raw); // translating selected text is a job for the translation model
+      if (!cmd && !models.have(MODELS, 'edit')) throw new Error('Add “Edit by voice” in Settings first');
       text = cmd ? await polish((await translate(T.sentences(picked).map(x => ({ text: x, lang: script(x, 'en') })))).raw, 'en', where, true) : await llm.ask({ kind: 'edit', instruction: raw, text: picked }, 90000);
       if (!text) throw new Error('No result, your text is unchanged');
     } else text = await polish(raw, lang, where, translated);
@@ -305,7 +313,7 @@ app.whenReady().then(async () => {
     keys.tick({ mods, key: hit?.[0] || '', space: active && sys.down(sys.VK.space), esc: active && sys.down(sys.VK.esc), other: (any || active) && sys.otherKeyDown(hit ? [hit[1]] : []) }, Date.now());
   }, 12);
   screen.on('display-metrics-changed', placeBar);
-  if (models.missing(MODELS, models.NEEDED).length) { setup = { total: models.FILES.reduce((s, f) => s + f.size, 0), done: 0, step: 'waiting' }; push(); } else engines();
+  models.tidy(MODELS); engines();
 });
 // ---- Mac only --------------------------------------------------------------
 // macOS asks the person before an app may use the microphone or type into other apps.
@@ -331,25 +339,35 @@ ipcMain.handle('allow', async (e, what) => {
 });
 
 async function engines() {
-  llm.up();
-  await Promise.all(['en', 'indic'].map(r => asr[r].ask({}, 90000).catch(e => log('load', r, e.message))));
+  writer(); await Promise.all(['en', ...(models.speaks(MODELS).length ? ['indic'] : [])].map(r => asr[r].ask({}, 90000).catch(e => log('load', r, e.message))));
   ready = true; push(); log('speech models ready'); translator();
 }
-// People who update get the translation model in the background, without waiting for it.
-async function translator() {
-  for (let i = 0; models.missing(MODELS, models.LATER).length; i++) {
-    try { await models.download(MODELS, () => {}, { files: models.LATER, get: (u, o) => net.fetch(u, o) }); log('translation model downloaded'); }
-    catch (e) { log('translation model', e.message); if (quitting) return; await sleep(Math.min(3600e3, 60e3 * 2 ** i)); }
-  }
-  // Loaded ahead of time only where there is plenty of memory; elsewhere the first translation loads it.
-  if (os.totalmem() > 12e9) nmt.ask({}, 90000).then(() => log('translation ready'), e => log('translation', e.message));
+function writer() { if (models.writer(MODELS)) { llmState = 'loading'; llm.up(); } else llmState = 'none'; push(); }
+// Loaded ahead of time only where there is plenty of memory; elsewhere the first translation loads it.
+function translator() { if (os.totalmem() > 12e9 && models.have(MODELS, 'translate')) nmt.ask({}, 90000).then(() => log('translation ready'), e => log('translation', e.message)); }
+// After something was added or removed, the engine that uses it starts again.
+async function changed(pack) {
+  if (pack === 'te' || pack === 'hi') { live = null; await asr.indic.end(); if (models.speaks(MODELS).length) await asr.indic.ask({}, 90000); }
+  if (pack === 'better') { live = null; await asr.en.end(); await asr.en.ask({}, 90000); }
+  if (pack === 'translate') translator(); if (pack === 'write' || pack === 'edit') { await llm.end(); writer(); }
 }
-ipcMain.handle('setup', async (e, act) => {
-  if (!own(e)) return; if (act === 'pause') return job?.abort(); if (job || ready || !setup) return;
-  job = new AbortController(); setup = { ...setup, error: '', step: 'Starting' }; push(); let at = 0;
-  try {
-    await models.download(MODELS, s => { setup = { ...setup, ...s }; if (Date.now() - at > 200) { at = Date.now(); push(); } }, { signal: job.signal, get: (u, o) => net.fetch(u, o) });
-    setup = null; push(); engines();
-  } catch (x) { const paused = job.signal.aborted; if (!paused) log('setup', x.message); setup = { ...setup, step: 'waiting', error: paused ? '' : /ERR_|fetch|network/i.test(x.message) ? 'No internet connection. Check it and try again.' : x.message }; push(); }
-  finally { job = null; }
+const engineOf = { te: () => asr.indic, hi: () => asr.indic, better: () => asr.en, translate: () => nmt, write: () => llm, edit: () => llm };
+let queue = Promise.resolve();
+// act: get, stop or remove.
+ipcMain.handle('pack', (e, p, act) => {
+  if (!own(e) || !models.PACKS.includes(p)) return; const g = getting[p];
+  if (act === 'stop') { g?.job?.abort(); return; }
+  if (act === 'get') { if (g?.job || models.have(MODELS, p)) return; const job = new AbortController(), total = models.size(p); Object.defineProperty(getting[p] = { step: 'Waiting', done: 0, total }, 'job', { value: job, configurable: true }); }
+  else if (act !== 'remove' || g?.job) return;
+  push(); queue = queue.then(() => act === 'get' ? fetchPack(p) : removePack(p)).catch(x => log('pack', p, x.message)).finally(push); return queue;
 });
+async function idle() { while (busy || live) await sleep(200); }
+async function fetchPack(p) {
+  const g = getting[p]; let at = 0;
+  try {
+    if (g.job.signal.aborted) throw new Error('stopped');
+    await models.download(MODELS, p, s => { Object.assign(g, s); if (Date.now() - at > 200) { at = Date.now(); push(); } }, { signal: g.job.signal, get: (u, o) => net.fetch(u, o) });
+    g.step = 'Starting'; push(); await idle(); delete getting[p]; await changed(p); log('added', p);
+  } catch (x) { const stopped = g.job.signal.aborted; if (!stopped) log('download', p, x.message); if (stopped) delete getting[p]; else getting[p] = { error: /ERR_|fetch|network/i.test(x.message) ? 'No internet connection. Check it and try again.' : x.message }; }
+}
+async function removePack(p) { await idle(); await engineOf[p]().end(); models.remove(MODELS, p); await changed(p); log('removed', p); }

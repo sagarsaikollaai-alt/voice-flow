@@ -1,7 +1,7 @@
 // node test/mixlive.js <first> <count>  Telugu/Hindi sentence followed by an English one (and the reverse), spoken in real time through the whole pipeline.
 const { fork } = require('child_process'), path = require('path'), fs = require('fs'), s = require('sherpa-onnx-node'), { Stream } = require('../src/stream'), { settle, pair } = require('../src/language'), T = require('../src/text');
 const R = path.join(__dirname, '../../speech-test'), sleep = ms => new Promise(r => setTimeout(r, ms)), [, , first, count] = process.argv;
-const eng = r => { const c = fork(path.join(__dirname, '../src/asr.js'), [r], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }), w = new Map(); let n = 0; c.on('message', m => { w.get(m.id)(m.result || {}); }); return { ask: samples => new Promise(ok => { w.set(++n, ok); c.send({ id: n, samples }); }) }; };
+const eng = r => { const c = fork(path.join(__dirname, '../src/asr.js'), [r], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }), w = new Map(); let n = 0; c.on('message', m => { w.get(m.id)(m.result || {}); }); return { ask: (samples, at) => new Promise(ok => { w.set(++n, ok); c.send({ id: n, samples, at }); }) }; };
 const wavs = d => fs.readdirSync(path.join(R, d)).filter(f => f.endsWith('.wav')).sort();
 const load = (d, i) => { const x = s.readWave(path.join(R, d, wavs(d)[i])).samples, t = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0) * .06; let a = 0, b = x.length; while (Math.abs(x[a]) < t) a++; while (Math.abs(x[b - 1]) < t) b--; return x.slice(Math.max(0, a - 800), b + 800).map(v => v / t * .03); };
 (async () => {
