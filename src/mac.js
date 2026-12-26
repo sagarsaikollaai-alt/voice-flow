@@ -3,6 +3,7 @@ const koffi = require('koffi'), K = require('./mac-keys'), fw = n => koffi.load(
 const as = fw('ApplicationServices'), cf = fw('CoreFoundation'), objc = koffi.load('/usr/lib/libobjc.A.dylib');
 const FlagsState = as.func('uint64_t CGEventSourceFlagsState(int32_t state)');
 const KeyState = as.func('bool CGEventSourceKeyState(int32_t state, uint16_t key)');
+const NewSource = as.func('void *CGEventSourceCreate(int32_t state)');
 const KeyEvent = as.func('void *CGEventCreateKeyboardEvent(void *source, uint16_t key, bool down)');
 const SetFlags = as.func('void CGEventSetFlags(void *event, uint64_t flags)');
 const Post = as.func('void CGEventPost(uint32_t tap, void *event)');
@@ -21,8 +22,13 @@ const down = vk => vk in K.CODE && KeyState(HID, K.CODE[vk]);
 const mods = () => K.mods(Number(FlagsState(HID)));
 const OTHER = [8, 9, 13, 46]; for (let v = 0x21; v <= 0x28; v++) OTHER.push(v); for (let v = 0x30; v <= 0x5a; v++) OTHER.push(v); for (let v = 0x60; v <= 0x7b; v++) OTHER.push(v);
 const otherKeyDown = (skip = []) => OTHER.some(v => !skip.includes(v) && down(v));
-// Command + a key, sent to whatever app is in front.
-const command = code => { for (const on of [true, false]) { const e = KeyEvent(null, code, on); if (!e) return; SetFlags(e, K.FLAG.win); Post(0, e); CFRelease(e); } };
+// Command + a key, sent to whatever app is in front. Command is pressed and let go like on a real keyboard, from a
+// source of our own and after the hardware level, so the Mac never believes the person is still holding it.
+let source; const COMMAND = 55, SESSION = 1, PRIVATE = -1;
+function command(code) {
+  source ||= NewSource(PRIVATE);
+  for (const [key, on, flags] of [[COMMAND, true, K.FLAG.win], [code, true, K.FLAG.win], [code, false, K.FLAG.win], [COMMAND, false, 0]]) { const e = KeyEvent(source, key, on); if (!e) return; SetFlags(e, flags); Post(SESSION, e); CFRelease(e); }
+}
 const NAMES = {}; const attr = (el, name) => { const out = [null]; return AXGet(el, NAMES[name] ||= CFStr(null, name, UTF8), out) === 0 ? out[0] : null; };
 // The window in front, by title. Needs the Accessibility permission; without it only the app is known.
 function windowOf(pid) {
