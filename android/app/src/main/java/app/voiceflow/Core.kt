@@ -66,12 +66,13 @@ class Core private constructor(private val app: Context) {
 
     /** Tells the rules what this phone allows and which downloads are here. */
     fun refresh() {
+        val imm = app.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; val keys = try { imm.enabledInputMethodList.any { it.packageName == app.packageName } } catch (e: Exception) { false }
         val mic = app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         net.execute {
             val own = try { unpackEnglish(); true } catch (e: Exception) { log("english: ${e.message}"); false }
             val list = JSONArray(String(data("models.json"))); val missing = JSONArray()
             for (i in 0 until list.length()) { val f = list.getJSONObject(i); if (File(models, f.getString("to")).length() != f.optLong("raw", f.getLong("size"))) missing.put(f.getString("to")) }
-            js("Core.update(" + JSONObject().put("memory", memory).put("mic", mic).put("typing", typing).put("missing", missing).put("english", own).put("version", version) + ")")
+            js("Core.update(" + JSONObject().put("memory", memory).put("mic", mic).put("typing", if (BuildConfig.FLOATING) typing else keys).put("floating", BuildConfig.FLOATING).put("missing", missing).put("english", own).put("version", version) + ")")
         }
     }
     /** English comes inside the app. The engine needs real files, so it is unpacked once. */
@@ -105,7 +106,7 @@ class Core private constructor(private val app: Context) {
                     "speech" -> out = q(String(Engine.speechRun(handle(role), rec.data, a.getInt("from").coerceAtLeast(0), a.getInt("to").coerceAtMost(rec.size), a.getInt("lead"), a.getInt("tail"))))
                     "translate" -> { if (memory < 5_000_000_000) drop("write"); out = q(String(Engine.translateRun(handle("translate"), a.getString("text").toByteArray(), a.getInt("tag")))) }
                     "write" -> { val h = if (synchronized(handles) { handles["write"] } == null) { if (memory < 5_000_000_000) synchronized(handles) { handles.remove("translate") }?.let { Engine.translateFree(it) }; handle("write") } else handle("write"); out = q(String(Engine.writerRun(h, a.getString("system").toByteArray(), a.getString("prompt").toByteArray(), a.getInt("max"), a.getLong("ms")))) }
-                    "check" -> out = Updates.check(app, version)?.toString() ?: "null"
+                    "check" -> out = if (BuildConfig.FLOATING) "null" else Updates.check(app, version)?.toString() ?: "null" // the Play Store brings its own updates
                     "update" -> { Updates.fetch(app, a) { n -> js("Core.updating($n)") }; log("update ready ${a.getString("version")}") }
                     "open" -> app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Updates.HOME)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     "remove" -> { val p = a.getString("pack"); synchronized(handles) { handles.remove(p) }?.let { when (p) { "translate" -> Engine.translateFree(it); "write" -> Engine.writerFree(it); else -> Engine.speechFree(it) } }; val fs = a.getJSONArray("files"); for (i in 0 until fs.length()) for (x in listOf("", ".part", ".tmp")) File(models, fs.getString(i) + x).delete(); refresh() }

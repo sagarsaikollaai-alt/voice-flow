@@ -10,6 +10,9 @@ android {
         buildConfigField("int", "ENGINE", engine)
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release"); cppFlags += "-O2" } }
     }
+    // web: the download on GitHub, a voice keyboard. play: for the Play Store, with the floating button as well.
+    flavorDimensions += "shop"
+    productFlavors { create("web") { dimension = "shop"; buildConfigField("boolean", "FLOATING", "false") }; create("play") { dimension = "shop"; buildConfigField("boolean", "FLOATING", "true") } }
     signingConfigs { if (key != null) create("own") { storeFile = file(key); storePassword = System.getenv("VF_KEY_PASS"); keyAlias = "voiceflow"; keyPassword = System.getenv("VF_KEY_PASS") } }
     buildTypes {
         debug { ndk { abiFilters += "x86_64" } }

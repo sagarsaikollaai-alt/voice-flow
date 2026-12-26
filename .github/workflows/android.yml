@@ -17,25 +17,30 @@ jobs:
         run: |
           echo "$KEY" | base64 -d > /tmp/vf.p12; export VF_KEYSTORE=/tmp/vf.p12
           export VF_NDK=$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1); echo "NDK $VF_NDK"; echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-          gradle -p android --no-daemon -q assembleRelease assembleDebug; rm /tmp/vf.p12
-          mkdir -p out; cp android/app/build/outputs/apk/release/app-release.apk out/Voice-Flow-Android.apk; mkdir test-files; cp android/app/build/outputs/apk/debug/app-debug.apk test-files/test.apk; VERSION=$(node -p "require('./package.json').version.replace(/\d+$/, x => +x + 1)") node tools/update.js test-files/update "Test update"; ls -l out; sha256sum out/*
+          gradle -p android --no-daemon -q assembleWebRelease assembleWebDebug bundlePlayRelease assemblePlayDebug; rm /tmp/vf.p12
+          mkdir -p out; cp android/app/build/outputs/apk/web/release/app-web-release.apk out/Voice-Flow-Android.apk; mkdir test-files; cp android/app/build/outputs/apk/web/debug/app-web-debug.apk test-files/web.apk; cp android/app/build/outputs/apk/play/debug/app-play-debug.apk test-files/play.apk; mkdir play; cp android/app/build/outputs/bundle/playRelease/app-play-release.aab play/Voice-Flow-Play-Store.aab; ls -l play; ! "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt2" dump xmltree --file AndroidManifest.xml out/Voice-Flow-Android.apk | grep -i accessibility; VERSION=$(node -p "require('./package.json').version.replace(/\d+$/, x => +x + 1)") node tools/update.js test-files/update "Test update"; ls -l out; sha256sum out/*
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs out/Voice-Flow-Android.apk | head -3; unzip -l out/Voice-Flow-Android.apk | grep '\.so'
       - uses: actions/upload-artifact@v4
         with: { name: Voice-Flow-Android, path: out/Voice-Flow-Android.apk, compression-level: 0, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: play-store, path: play, compression-level: 0, retention-days: 30 }
+      - name: Libraries fit phones with 16 KB memory pages, as the Play Store asks
+        run: |
+          mkdir x; unzip -q out/Voice-Flow-Android.apk 'lib/*' -d x; for f in x/lib/arm64-v8a/*.so; do a=$(readelf -lW "$f" | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ' '); echo "$(basename $f) $a"; done
       - uses: actions/upload-artifact@v4
         with: { name: android-test, path: test-files, compression-level: 0, retention-days: 3 }
   test:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { api: [30, 34] } }
+    strategy: { fail-fast: false, matrix: { include: [{ api: 30, kind: web }, { api: 34, kind: web }, { api: 34, kind: play }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: android-test }
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_5, cores: 4, ram-size: 4096M, disk-size: 8G, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: node test/android/e2e.js test.apk }
+        with: { api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_5, cores: 4, ram-size: 4096M, disk-size: 8G, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: node test/android/e2e.js ${{ matrix.kind }}.apk ${{ matrix.kind }} }
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "shots-android-${{ matrix.api }}", path: shots, retention-days: 14 }
+        with: { name: "shots-android-${{ matrix.api }}-${{ matrix.kind }}", path: shots, retention-days: 14 }

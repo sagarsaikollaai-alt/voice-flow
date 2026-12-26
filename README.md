@@ -97,9 +97,8 @@ Voice Flow is not signed with a paid developer certificate, so your computer sho
 **Android**
 1. Open `Voice-Flow-Android.apk` on your phone. If asked, allow your browser to install apps.
 2. Open Voice Flow, allow the microphone, and add Telugu or Hindi if you speak them.
-3. Tap **Turn on**, find Voice Flow in the list and switch it on. This is what shows the floating button and types for you.
-4. If the phone says **Restricted setting**: open the phone's **App info** for Voice Flow, tap the three dots at the top, choose **Allow restricted settings**, then do step 3 again.
-5. Tap any text field, tap the button, speak, and tap it again.
+3. Tap **Turn on** and switch on **Voice Flow keyboard**. Android warns about every keyboard; your voice and text stay on your phone.
+4. Tap any text field, switch to the Voice Flow keyboard (the small keyboard or globe icon at the bottom of the screen), tap the button and speak. Tap it again and your words are typed. **ABC** takes you back to your usual keyboard.
 
 ## You need
 

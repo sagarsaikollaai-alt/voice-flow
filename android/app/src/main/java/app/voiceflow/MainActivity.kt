@@ -38,6 +38,6 @@ class MainActivity : Activity(), Core.Listener {
     private inner class Bridge {
         @JavascriptInterface fun ask(id: Int, name: String, args: String) = core.ask(id, name, args)
         @JavascriptInterface fun copy(s: String) = runOnUiThread { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Voice Flow", s)) }
-        @JavascriptInterface fun allow(what: String) = runOnUiThread { when (what) { "mic" -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); "typing" -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); "details" -> details() } }
+        @JavascriptInterface fun allow(what: String) = runOnUiThread { when (what) { "mic" -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1); "typing" -> startActivity(Intent(if (BuildConfig.FLOATING) Settings.ACTION_ACCESSIBILITY_SETTINGS else Settings.ACTION_INPUT_METHOD_SETTINGS)); "keyboard" -> (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker(); "details" -> details() } }
     }
 }

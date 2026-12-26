@@ -22,7 +22,7 @@ const L = () => { const s = db.settings.languages, l = { te: s.te && have('te'),
 const canWrite = () => !phone.memory || phone.memory >= 3e9; // grammar needs a phone with enough memory
 const ready = () => !!phone.english;
 const packs = () => Object.fromEntries(PACKS.map(p => [p, { size: size(of(p)), have: have(p), ...getting[p] }]));
-const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, packs: packs(), ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), version: phone.version, update });
+const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, packs: packs(), ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), floating: !!phone.floating, version: phone.version, update });
 const push = () => N.emit('state', JSON.stringify(view()));
 
 // ---- updates: only pages and rules, well under 1 MB ----

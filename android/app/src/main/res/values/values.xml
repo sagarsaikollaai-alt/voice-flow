@@ -1,4 +1,5 @@
 <resources>
+    <string name="voice">Voice typing</string>
     <string name="summary">Shows a button that types what you say</string>
     <string name="about">Voice Flow shows a small floating button when you tap a text field. Tap the button, speak, and tap it again: your words are typed where the cursor is.\n\nTo do this it needs to see which text field is in use and to type into it. It does not read your screen for anything else. Your voice and your text stay on this phone.</string>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:colorBackground">#F6F4EE</item><item name="android:statusBarColor">#F6F4EE</item><item name="android:navigationBarColor">#F6F4EE</item><item name="android:windowLightStatusBar">true</item></style>
