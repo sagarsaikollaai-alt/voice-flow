@@ -1,20 +1,26 @@
 <p align="center"><img src="build/icon.png" width="120" alt=""></p>
 <h1 align="center">Voice Flow</h1>
-<p align="center">Hold a key, speak, and your words are typed in any app.<br>English, Hindi and Telugu. Free, no account, no word limit.</p>
+<p align="center">Speak, and your words are typed in any app, on Windows, Mac and Android.<br>English, Hindi and Telugu. Free, no account, no word limit.</p>
 
 ## Download
 
-| Your computer | Download |
+[![Download for Android](https://img.shields.io/badge/Android-Download_APK-e0602a?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Android.apk)
+[![Download for Windows](https://img.shields.io/badge/Windows-Download_EXE-1d1c19?style=for-the-badge)](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Setup.exe)
+[![Download for Mac, Apple chip](https://img.shields.io/badge/Mac_M1_or_later-Download-1d1c19?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-arm64.dmg)
+[![Download for Mac, Intel](https://img.shields.io/badge/Mac_Intel-Download-1d1c19?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-x64.dmg)
+
+| Your device | Download |
 |---|---|
 | **Windows** 10 or 11 (64-bit) | [**Voice-Flow-Setup.exe**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Setup.exe) |
 | **Mac** with an Apple chip (M1 or later) | [**Voice-Flow-Mac-arm64.dmg**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-arm64.dmg) |
 | **Mac** with an Intel chip | [**Voice-Flow-Mac-x64.dmg**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Mac-x64.dmg) |
+| **Android** 8 or later (64-bit, 4 GB of memory or more) | [**Voice-Flow-Android.apk**](https://github.com/sagarsaikollaai-alt/voice-flow/releases/latest/download/Voice-Flow-Android.apk) |
 
-> The Mac version is new. Please report anything that goes wrong.
+> The Mac and Android versions are new. Please report anything that goes wrong.
 
 Not sure which Mac you have? Open the Apple menu and choose **About This Mac**.
 
-The first time it opens, Voice Flow downloads its speech models once (2.6 GB). After that it works without internet.
+The first time it opens, Voice Flow downloads its speech models once (2.9 GB on a computer, 1.2 GB on a phone). After that it works without internet.
 
 **On Windows**
 
@@ -24,13 +30,21 @@ The first time it opens, Voice Flow downloads its speech models once (2.6 GB). A
 
 ![Voice Flow on a Mac](docs/mac.png)
 
+**On Android**
+
+| Calm until you need it | Waves while it listens | Typed at your cursor |
+|---|---|---|
+| ![The floating button at rest](docs/android-telugu-calm.png) | ![The floating button listening](docs/android-telugu-listening.png) | ![The typed text](docs/android-typed.png) |
+
 ## What it does
 
 - **Types where your cursor is**, in any app.
 - **Knows the language by itself.** English, Hindi and Telugu use the same shortcut.
 - **Mixed speech.** Telugu or Hindi words appear in their own letters and English words in English: *ఈరోజు ఉదయం వర్షం పడే అవకాశం ఉంది but there is a chance of a cyclone.*
+- **Translate to English.** Start with "Translate this to English", then speak in Telugu or Hindi. Only English is typed.
+- **Fixes and polishes your English.** *Yesterday I go to the office and he don't gave me the file* becomes *Yesterday, I went to the office, and he didn't give me the file.*
 - **Long speaking.** Press once, talk as long as you like, press again to finish.
-- **Edit by voice.** Select text, hold the keys and say how to change it.
+- **Edit by voice** (Windows and Mac). Select text, hold the keys and say how to change it.
 - **Dictionary, snippets and styles** for names, text you often repeat, and how formal each app should look.
 - **Numbers as digits.** "One hundred and seventeen" becomes 117.
 - **Ignores videos and music** playing on your computer while you speak.
@@ -67,10 +81,19 @@ Voice Flow is not signed with a paid developer certificate, so your computer sho
 3. Open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 4. In Voice Flow, press **Allow** for the microphone and for typing into other apps.
 
+**Android**
+1. Open `Voice-Flow-Android.apk` on your phone. If asked, allow your browser to install apps.
+2. Open Voice Flow, allow the microphone and download the speech models. Use Wi-Fi.
+3. Tap **Turn on**, find Voice Flow in the list and switch it on. This is what shows the floating button and types for you.
+4. If the phone says **Restricted setting**: open the phone's **App info** for Voice Flow, tap the three dots at the top, choose **Allow restricted settings**, then do step 3 again.
+5. Tap any text field, tap the button, speak, and tap it again.
+
 ## You need
 
-About 4 GB of free disk space for setup, 8 GB of memory (16 GB is better) and a microphone.
+**Windows and Mac:** about 4 GB of free disk space for setup, 8 GB of memory (16 GB is better) and a microphone.
+
+**Android:** Android 8 or later, 4 GB of memory and 2 GB of free space.
 
 ## Credits
 
-Speech: [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat) (MIT) and [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0). Text: Qwen3.5 (Apache 2.0). The recordings in `test/mac` are from Google's [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0), with silence added. See [THIRD-PARTY.txt](THIRD-PARTY.txt) for the rest.
+Speech: [AI4Bharat IndicConformer](https://huggingface.co/ai4bharat) (MIT) and [NVIDIA Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0). Translation: [AI4Bharat IndicTrans2](https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M) (MIT). Text: Qwen3.5 (Apache 2.0). The recordings in `test/mac` are from Google's [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0), with silence added. See [THIRD-PARTY.txt](THIRD-PARTY.txt) for the rest.
