@@ -14,7 +14,7 @@ async function open(mic) {
 let level = 0, setup = '';
 function flush() { if (!chunks.length) return; const a = new Float32Array(chunks.reduce((n, c) => n + c.length, 0)); let i = 0; for (const c of chunks) { a.set(c, i); i += c.length; } chunks = []; flow.pcm(a.buffer); }
 flow.onGuess(l => { if (p.className === 'recording' || p.className === 'locked') $('l').textContent = LABEL[l] || l; });
-function close() { stream?.getTracks().forEach(t => t.stop()); ctx?.close(); stream = ctx = node = source = null; }
+function close() { lastSound = 0; stream?.getTracks().forEach(t => t.stop()); ctx?.close(); stream = ctx = node = source = null; }
 flow.onMic(async m => {
   if (m.on) { micId = m.mic; chunks = []; failure = ''; on = true; opening = open(m.mic).catch(e => { failure = e.name === 'NotAllowedError' ? flow.mac ? 'Allow the microphone in Voice Flow first' : 'Microphone is blocked in Windows settings' : e.name === 'NotFoundError' ? 'No microphone found' : 'Microphone problem: ' + e.message; }); return; }
   await opening;
