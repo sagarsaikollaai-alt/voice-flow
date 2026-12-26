@@ -40,8 +40,8 @@ const long = async (ms, name) => { const k = keysOf(C.DEFAULT.long); K.hold(k); 
   await session('edit', async s => {
     for (let i = 0; i < 60 && !s.log().includes('text model'); i++) await sleep(500);
     await fresh(); const before = 'hey send me that file fast ok'; execFileSync('pbcopy', { input: before }); K.hold(['win']); K.tap(9); K.release(['win']); await sleep(500); K.hold(['win']); K.tap(0); K.release(['win']); execFileSync('pbcopy', { input: 'keep me' }); await sleep(400);
-    const k = keysOf(C.DEFAULT.command); K.hold(k); await sleep(4200); shot('edit-bar'); K.release(k); for (let i = 0; i < 200 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500);
-    const got = await doc(); shot('edit'); check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before) && !/happy to|assist|let me know|certainly|i will send/i.test(got), `heard "${s.db().history[0]?.raw}" | ${got}`); check('edit by voice: clipboard is given back', run('pbpaste') === 'keep me');
+    const k = keysOf(C.DEFAULT.command); K.hold(k); await sleep(4200); shot('edit-bar'); K.release(k); for (let i = 0; i < 440 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500);
+    const got = await doc(); shot('edit'); check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before) && !/happy to|assist|let me know|certainly|i will send/i.test(got), `heard "${s.log().includes(' done ') && s.db().history[0]?.raw}" | ${got}`); check('edit by voice: clipboard is given back', run('pbpaste') === 'keep me');
   });
   console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
 })();

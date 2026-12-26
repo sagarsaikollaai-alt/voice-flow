@@ -36,7 +36,7 @@ class Stream {
   // While held, committed speech waits its turn so the other model gets the whole processor.
   hold() { if (!this.gate) this.gate = new Promise(r => { this.open = r; }); }
   release() { this.open?.(); this.gate = this.open = null; }
-  run(a, b) { this.running++; const x = this.buf.slice(a, b), p = (this.gate ? this.gate.then(() => this.decode(x)) : this.decode(x)).finally(() => this.running--); p.catch(() => {}); return p; }
+  run(a, b) { this.running++; const x = this.buf.slice(a, b), p = (this.gate ? this.gate.then(() => this.decode(x, a, b)) : this.decode(x, a, b)).finally(() => this.running--); p.catch(() => {}); return p; }
   ready() { return this.early && this.early.from === this.start && this.early.voice === this.lastVoice ? this.early.p : null; }
   commit(at, gap) {
     const piece = { p: (gap && this.ready()) || this.run(this.start, at), gap: gap / RATE, from: this.start, to: at };
@@ -51,7 +51,7 @@ class Stream {
   // Quietest moment between two times (seconds).
   dip(a, b) { let at = b, low = Infinity; const S = 640; for (let p = Math.max(0, a * RATE | 0); p + S <= Math.min(this.n, b * RATE); p += 160) { let s = 0; for (let i = p; i < p + S; i++) s += this.buf[i] * this.buf[i]; if (s < low) { low = s; at = (p + S / 2) / RATE; } } return at; }
   // Listen again to one stretch of the recording (seconds).
-  again(a, b) { return this.decode(this.buf.slice(Math.max(0, a * RATE | 0), Math.min(this.n, b * RATE | 0))); }
+  again(a, b) { a = Math.max(0, a * RATE | 0); b = Math.min(this.n, b * RATE | 0); return this.decode(this.buf.slice(a, b), a, b); }
   // Results already in hand, without waiting.
   known() { return [...this.pieces, this.seen?.from === this.start && this.seen].filter(x => x && x.r && x.r.text).map(x => ({ ...x.r, at: x.from / RATE, to: x.to / RATE })); }
   async finish() {

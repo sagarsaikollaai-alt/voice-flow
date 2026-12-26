@@ -1,0 +1,13 @@
+// node test/phone.js [n]  Small phone models: accuracy, and telling the languages apart.
+const s = require('sherpa-onnx-node'), fs = require('fs'), path = require('path'), T = require('../src/text'), P = path.join(__dirname, '../../phone-models'), R = path.join(__dirname, '../../speech-test/fleurs');
+const n = +process.argv[2] || 14, f = { sampleRate: 16000, featureDim: 80 }, o = { numThreads: 4, provider: 'cpu', debug: 0 }, mb = () => Math.round(process.memoryUsage().rss / 1e6), m0 = mb();
+const rec = { en: new s.OfflineRecognizer({ featConfig: f, modelConfig: { ...o, transducer: { encoder: `${P}/en/encoder.int8.onnx`, decoder: `${P}/en/decoder.int8.onnx`, joiner: `${P}/en/joiner.int8.onnx` }, tokens: `${P}/en/tokens.txt`, modelType: 'nemo_transducer' } }) };
+for (const l of ['te', 'hi']) rec[l] = new s.OfflineRecognizer({ featConfig: f, modelConfig: { ...o, nemoCtc: { model: `${P}/${l}/model.int8.onnx` }, tokens: `${P}/${l}/tokens.txt` } });
+console.log('memory of all three, MB', mb() - m0); const time = { en: 0, te: 0, hi: 0 }; let secs = 0;
+const run = (l, x) => { const t = Date.now(), st = rec[l].createStream(), y = new Float32Array(x.length + 4800); y.set(x); st.acceptWaveform({ sampleRate: 16000, samples: y }); rec[l].decode(st); const r = rec[l].getResult(st), p = r.ys_log_probs || []; time[l] += Date.now() - t; return { text: r.text.trim(), conf: p.length ? p.reduce((a, b) => a + b, 0) / p.length : NaN, n: (r.tokens || []).length, times: r.timestamps?.length }; };
+for (const [d, l] of [['en_us', 'en'], ['te_in', 'te'], ['hi_in', 'hi']]) {
+  const rows = fs.readFileSync(path.join(R, d, 'test.tsv'), 'utf8').split('\n').map(x => x.split('\t')).filter(r => { try { return fs.statSync(path.join(R, d, r[1])).size > +r[5] * 2 && +r[5] < 16000 * 14; } catch { return false; } }).slice(0, n); let e = 0, c = 0, conf = [];
+  for (const r of rows) { const x = s.readWave(path.join(R, d, r[1])).samples; secs += x.length / 16000; const g = { en: run('en', x), te: run('te', x), hi: run('hi', x) }, a = l === 'en' ? T.words(r[2]) : [...T.words(r[2]).join('')], b = l === 'en' ? T.words(g[l].text) : [...T.words(g[l].text).join('')]; e += T.distance(a, b); c += a.length; conf.push(['en', 'te', 'hi'].map(k => g[k].conf.toFixed(3) + '/' + (g[k].n / (x.length / 16000)).toFixed(1)).join('  ')); if (rows.indexOf(r) < 2) console.log(r[2] + '\n  > ' + g[l].text + (g[l].times ? '' : ' (no times)')); }
+  console.log(`== ${l}: ${(100 * e / c).toFixed(1)}% ${l === 'en' ? 'words' : 'characters'} wrong over ${rows.length}\n   confidence/tokens per second  en te hi\n   ` + conf.join('\n   '));
+}
+console.log('seconds of work per second of speech', Object.entries(time).map(([k, v]) => k + ' ' + (v / 1000 / secs).toFixed(3)).join(', '));

@@ -9,6 +9,7 @@ const LANGS = {
     common: 'है हैं था थे थी हूँ हूं हो का की के को में से पर और यह ये वह वो इस उस हम हमें मैं मुझे आप तुम नहीं भी तो ही कि जो क्या कर रहा रहे रही गया गई लिए एक अब कल आज बहुत कुछ सब लोग लोगों मेरा मेरे मेरी अपने अपनी उनके इसके बाद जाता होता होती करता करते सकते सकता'.split(' '),
     own: 'और वाले वाला वाली इसे इस उस लोग लोगों में सब पर की के से है हैं हम तो आई ये यह को का भी ही दिन मन बस कम'.split(' ') },
   te: { name: 'తెలుగు', block: 0x0c00, stop: '.', endings: /(లో|కి|కు|ని|ను|తో|లోని|లోకి|గా)$/,
+    common: 'ఉంది ఉన్నాయి ఉన్నారు కూడా ఇది అది ఈ ఆ మరియు నేను మీరు మనం వారు వారి మీ నా నాకు నాకు మీకు ఒక చాలా కానీ లేదా కాదు లేదు ఉంటుంది ఉండే వంటి అని అంటే కోసం వల్ల నుండి నుంచి వరకు అయితే ఎందుకంటే ఏమి ఎలా ఎక్కడ ఎప్పుడు రేపు ఈరోజు నిన్న చేయండి చేసి చెయ్యి వస్తాను పడే చేస్తే తర్వాత ముందు లో కి గా దాని దీని అనే'.split(' '),
     own: 'అంటే అని ఆ ఈ ఇది అది మీ మా ఏ లో కానీ మంది మరి కల పని వాడు'.split(' ') },
   bn: { name: 'বাংলা', block: 0x0980, stop: '।' },
   pa: { name: 'ਪੰਜਾਬੀ', block: 0x0a00, stop: '।' },
@@ -41,6 +42,14 @@ function likely(t, lang) {
   const c = LANGS[lang]?.common; if (!c) return null; const plain = w => w.replace(/[ँं़्।.,?!]/g, ''), set = LANGS[lang].set ||= new Set(c.map(plain));
   const ws = oneScript(t, lang).split(/\s+/).filter(Boolean); return ws.filter(w => set.has(plain(w))).length / (ws.length || 1);
 }
+// Two speech models each wrote down the same recording, one in Telugu and one in Hindi. Which one makes sense? Only the right one is full of everyday words
+// and of the typical word endings of its language. score > 0: Telugu.
+const TE_END = /(లు|ను|ని|కు|కి|లో|తో|గా|ాయి|ారు|ింది|ంది|ాను|ాడు|డం|ాలి|ిన|ైన|లను|లకు|ల|న్ని|ండి|ాము|ాం)$/, HI_END = /(ने|ना|ता|ते|ती|ों|ें|ीं|ेंगे|ेगा|ेगी|िए|कर|या|ये|यी)$/;
+function which(te, hi, lean = 0) {
+  const a = te.split(/\s+/).filter(Boolean), b = hi.split(/\s+/).filter(Boolean), end = (ws, re) => ws.filter(w => w.length > 3 && re.test(w)).length / (ws.length || 1), long = ws => ws.reduce((n, w) => n + w.length, 0) / (ws.length || 1);
+  const score = 1.4 * (likely(te, 'te') || 0) + .5 * end(a, TE_END) - 1.4 * (likely(hi, 'hi') || 0) - .5 * end(b, HI_END) + .06 * (long(a) - 5.2) + lean;
+  return { lang: score > 0 ? 'te' : 'hi', score };
+}
 // People also switch between Indian languages. Each phrase keeps its own language when it is long enough to be sure; short bits follow the rest.
 function phraseLangs(texts) {
   const main = script(texts.join(' ')), hiMain = main === 'hi';
@@ -51,4 +60,4 @@ function phraseLangs(texts) {
     return s;
   });
 }
-module.exports = { likely, phraseLangs, LANGS, indian, toHindi, script, oneScript, stop: l => LANGS[l]?.stop || '.' };
+module.exports = { which, likely, phraseLangs, LANGS, indian, toHindi, script, oneScript, stop: l => LANGS[l]?.stop || '.' };

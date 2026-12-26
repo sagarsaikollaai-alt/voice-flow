@@ -1,0 +1,14 @@
+/* The PC interface on a narrow screen: pages below, menu along the bottom. */
+#drag,.brand,.grow,nav #engine{display:none}
+body{flex-direction:column-reverse;font-size:15px;-webkit-tap-highlight-color:transparent}
+nav{width:auto;flex-direction:row;padding:6px 6px 8px;gap:2px;justify-content:space-around;border-top:1px solid var(--line)}
+nav button{padding:11px 4px;font-size:12.5px;text-align:center;flex:1;min-width:0}
+main{margin:8px 8px 0;padding:22px 18px 28px;min-height:0;border-radius:18px}
+h1{font-size:27px}.head{flex-wrap:wrap}.stats{gap:6px}.stat{padding:5px 11px;font-size:12.5px}.hero{padding:18px}.hero h3{font-size:19px}
+.how{margin:0;padding-left:20px;display:grid;gap:7px}
+.row{flex-wrap:wrap;gap:6px 12px}.row .t{flex:1 1 100%;order:2}.row .act{order:3;opacity:1;margin-left:auto}.row small{min-width:0}
+.act button,.plain{padding:8px 13px;font-size:13px}.search{width:100%}
+.cards{grid-template-columns:1fr}.tabs{gap:16px;overflow-x:auto;white-space:nowrap}
+.set{gap:16px}.sw{width:48px;height:28px}.sw:after{width:22px;height:22px}.sw:checked:after{left:23px}
+.need{flex-direction:column;align-items:stretch}.need .col{display:flex;gap:8px}.need .col .btn{flex:1}.setup{margin:4vh auto 0}.setup .btn{width:100%;padding:13px}
+dialog{width:calc(100vw - 32px);padding:20px}.pad{flex-direction:column;height:auto}.pad aside{width:auto;display:flex;gap:6px}.pad aside button{width:auto;max-width:44vw;border:1px solid var(--line)}.pad textarea{min-height:46vh}

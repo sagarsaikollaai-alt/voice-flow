@@ -1,0 +1,41 @@
+name: Android app
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: node tools/phone-bundle.js && bash android/get-deps.sh
+      - uses: actions/cache@v4
+        with: { path: "~/.gradle/caches\nandroid/app/.cxx", key: "android-${{ hashFiles('android/**/*.kts', 'android/get-deps.sh', 'android/app/src/main/cpp/**') }}" }
+      - name: Build
+        env: { KEY: "${{ secrets.VF_KEYSTORE_B64 }}", VF_KEY_PASS: "${{ secrets.VF_KEY_PASS }}" }
+        run: |
+          echo "$KEY" | base64 -d > /tmp/vf.p12; export VF_KEYSTORE=/tmp/vf.p12
+          export VF_NDK=$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1); echo "NDK $VF_NDK"; echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          gradle -p android --no-daemon -q assembleRelease assembleDebug; rm /tmp/vf.p12
+          mkdir -p out; cp android/app/build/outputs/apk/release/app-release.apk out/Voice-Flow-Android.apk; cp android/app/build/outputs/apk/debug/app-debug.apk out/test.apk; ls -l out; sha256sum out/*
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs out/Voice-Flow-Android.apk | head -3; unzip -l out/Voice-Flow-Android.apk | grep '\.so'
+      - uses: actions/upload-artifact@v4
+        with: { name: Voice-Flow-Android, path: out/Voice-Flow-Android.apk, compression-level: 0, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        with: { name: android-test, path: out/test.apk, compression-level: 0, retention-days: 3 }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { api: [30, 34] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-test }
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: "${{ matrix.api }}", target: google_apis, arch: x86_64, profile: pixel_5, cores: 4, ram-size: 4096M, disk-size: 8G, emulator-options: "-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim", script: node test/android/e2e.js test.apk }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-android-${{ matrix.api }}", path: shots, retention-days: 14 }

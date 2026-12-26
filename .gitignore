@@ -8,3 +8,11 @@ shots/
 test/mac/edit.wav
 test/mac/cmd.wav
 test/mac/translate.wav
+android/deps/
+android/.gradle/
+android/**/build/
+android/app/.cxx/
+android/app/src/main/assets/
+android/local.properties
+*.p12
+*.jks
