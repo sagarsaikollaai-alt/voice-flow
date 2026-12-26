@@ -33,6 +33,8 @@ jobs:
           add "$U" kTCCServiceMicrophone app.voiceflow.mac 0
           for s in kTCCServiceAccessibility kTCCServicePostEvent kTCCServiceScreenCapture; do add "$S" $s "$(which node)" 1; done
           sudo pkill tccd || true
+      - run: node test/update.js "/Applications/Voice Flow.app/Contents/MacOS/Voice Flow" && codesign --verify --deep --strict "/Applications/Voice Flow.app"
+        env: { VF_UPDATE_KEY: "${{ secrets.VF_UPDATE_KEY }}" }
       - run: node test/mac/e2e.js models-ci
       - if: always()
         uses: actions/upload-artifact@v4

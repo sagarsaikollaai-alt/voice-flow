@@ -1,6 +1,6 @@
-const { app, ClipboardItem, BrowserWindow, ipcMain, screen, clipboard, Tray, Menu, nativeImage, session, globalShortcut, net, dialog, systemPreferences, shell } = require('electron');
+const { app, ClipboardItem, BrowserWindow, ipcMain, screen, clipboard, Tray, Menu, nativeImage, session, globalShortcut, net, Notification, dialog, systemPreferences, shell } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { fork } = require('child_process');
-const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair, translation } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers');
+const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair, translation } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers'), updates = require('./src/updates'), OWN = require('./package.json');
 
 const DIR = require('./src/home').data(), FILE = path.join(DIR, 'data.json');
 fs.mkdirSync(DIR, { recursive: true });
@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 const DEFAULTS = {
-  settings: { chords: { ...chords.DEFAULT }, language: 'auto', ignorePc: true, sounds: true, cleanup: true, numbers: true, mixed: true, showBar: false, mic: '', startup: false, saveHistory: true, name: '', asked: false },
+  settings: { chords: { ...chords.DEFAULT }, language: 'auto', ignorePc: true, sounds: true, cleanup: true, numbers: true, mixed: true, showBar: false, mic: '', startup: false, saveHistory: true, name: '', asked: false, updates: true },
   tones: { personal: 'casual', work: 'formal', email: 'formal', other: 'formal' },
   dictionary: [], snippets: [], notes: [], history: [], totals: { words: 0, seconds: 0, days: {} },
 };
@@ -71,7 +71,7 @@ function icon(size = 32, dark = false) {
 }
 function createMain() {
   main = new BrowserWindow({ width: 1120, height: 760, minWidth: 860, minHeight: 560, show: false, title: 'Voice Flow', ...(mac ? {} : { icon: path.join(__dirname, 'build/voiceflow.ico') }), backgroundColor: '#f6f4ee', titleBarStyle: 'hidden', ...(mac ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: '#f6f4ee', symbolColor: '#3a3833', height: 38 } }), webPreferences: web });
-  main.loadFile('ui/index.html');
+  main.loadFile(path.join(__dirname, 'ui/index.html'));
   main.once('ready-to-show', () => { if (process.argv.includes('--inactive')) main.showInactive(); else if (!hidden()) main.show(); });
   main.on('close', e => { if (!quitting) { e.preventDefault(); main.hide(); } });
 }
@@ -82,7 +82,7 @@ function placeBar() { const a = screen.getDisplayNearestPoint(screen.getCursorSc
 function createBar() {
   bar = new BrowserWindow({ width: BW, height: BH, show: false, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, ...(mac ? { type: 'panel' } : {}), title: 'Voice Flow bar', webPreferences: web });
   bar.setAlwaysOnTop(true, 'screen-saver'); if (mac) bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); bar.setIgnoreMouseEvents(true); if (DRY) bar.setOpacity(0); placeBar(); // tests stay out of the user's way
-  bar.loadFile('ui/bar.html'); bar.webContents.on('did-finish-load', () => { bar.showInactive(); setBar('idle'); });
+  bar.loadFile(path.join(__dirname, 'ui/bar.html')); bar.webContents.on('did-finish-load', () => { bar.showInactive(); setBar('idle'); });
 }
 let barTimer;
 function setBar(state, extra = {}) {
@@ -91,11 +91,28 @@ function setBar(state, extra = {}) {
   bar.setIgnoreMouseEvents(DRY || state !== 'locked');
   if (state === 'note') barTimer = setTimeout(() => setBar('idle'), 3200);
 }
-const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, packs: packs(), better: models.have(MODELS, 'better'), ready, needs, llm: llmState, version: app.getVersion() });
+const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, packs: packs(), better: models.have(MODELS, 'better'), ready, needs, llm: llmState, version: OWN.version, update });
 // What can be added, how big it is, and how far a download is.
 const packs = () => Object.fromEntries(models.PACKS.map(p => [p, { size: models.size(p), have: models.have(MODELS, p) || models.old(MODELS) && (p === 'te' || p === 'hi'), keep: models.old(MODELS) && (p === 'te' || p === 'hi'), ...getting[p] }]));
 const push = () => main && !main.isDestroyed() && main.webContents.send('state', view());
 
+// ---- updates: only the app's own code, under 1 MB -------------------------
+let update = null; const DATA = require('./src/home').data(), web1 = (u, o) => net.fetch(u, o);
+async function lookForUpdate() {
+  if (!db.settings.updates || update?.step || !app.isPackaged && !process.env.VF_UPDATES) return;
+  try {
+    const u = await updates.check(OWN, web1); if (!u) { if (update) { update = null; push(); } return; } const known = update?.version === u.version; update = { ...u, later: known && update.later }; push(); if (known) return; log('update found', u.version, u.full ? 'full' : 'small');
+    if (!DRY && Notification.isSupported() && db.told !== u.version) { db.told = u.version; save(); const n = new Notification({ title: 'Voice Flow ' + u.version + ' is here', body: u.notes || 'Open Voice Flow to update.' }); n.on('click', () => show()); n.show(); }
+  } catch (e) { log('update check', e.message); }
+}
+ipcMain.handle('update', async (e, act) => {
+  if (!own(e) || !update || update.step) return; if (act === 'later') { update.later = true; return push(); }
+  if (update.full) return shell.openExternal(updates.HOME); update.step = 'Downloading'; update.done = 0; delete update.error; push();
+  try {
+    await updates.fetchUpdate(update, DATA, web1, n => { update.done = n; push(); }); update.step = 'Restarting'; push(); log('update ready', update.version); while (busy || live || Object.values(getting).some(g => g.job)) await sleep(300);
+    quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => a !== '--hidden') }); app.quit();
+  } catch (x) { log('update', x.message); update.step = ''; update.error = /ERR_|fetch|network/i.test(x.message) ? 'No internet connection. Check it and try again.' : x.message; push(); }
+});
 // ---- dictation -------------------------------------------------------------
 let target = null;
 const neutral = () => { if (!DRY) sys.neutralKey(); };
@@ -340,7 +357,7 @@ ipcMain.handle('allow', async (e, what) => {
 
 async function engines() {
   writer(); await Promise.all(['en', ...(models.speaks(MODELS).length ? ['indic'] : [])].map(r => asr[r].ask({}, 90000).catch(e => log('load', r, e.message))));
-  ready = true; push(); log('speech models ready'); translator();
+  ready = true; push(); log('speech models ready', OWN.version); translator(); setTimeout(() => { try { updates.started(DATA); } catch (e) { log('update', e.message); } lookForUpdate(); }, process.env.VF_UPDATES ? 1500 : 12000); setInterval(lookForUpdate, 6 * 3600e3);
 }
 function writer() { if (models.writer(MODELS)) { llmState = 'loading'; llm.up(); } else llmState = 'none'; push(); }
 // Loaded ahead of time only where there is plenty of memory; elsewhere the first translation loads it.

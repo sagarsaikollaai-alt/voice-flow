@@ -32,6 +32,8 @@ jobs:
           $want = (Get-Content package.json | ConvertFrom-Json).version
           if (-not (Find).VersionInfo.ProductVersion.StartsWith($want)) { throw "expected $want" }
           "APP=$((Find).FullName)" >> $env:GITHUB_ENV
+      - run: node test/update.js "$APP"
+        env: { VF_UPDATE_KEY: "${{ secrets.VF_UPDATE_KEY }}" }
       - run: node test/win/e2e.js "$APP" models-ci
       - if: always()
         uses: actions/upload-artifact@v4

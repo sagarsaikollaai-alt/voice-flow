@@ -27,7 +27,7 @@ class Recording {
 class Core private constructor(private val app: Context) {
     companion object { private var one: Core? = null; fun get(c: Context) = one ?: Core(c.applicationContext).also { one = it }; const val TAG = "VoiceFlow" }
 
-    interface Listener { fun state(json: String) {} ; fun answer(id: Int, json: String) {} ; fun finished(text: String, error: String) {} }
+    interface Listener { fun state(json: String) {} ; fun answer(id: Int, json: String) {} ; fun finished(text: String, error: String) {} ; fun reload() {} }
     val listeners = LinkedHashSet<Listener>()
     val main = Handler(Looper.getMainLooper())
     @Volatile var settings = JSONObject(); private set
@@ -37,10 +37,17 @@ class Core private constructor(private val app: Context) {
     private val memory = ActivityManager.MemoryInfo().also { (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.totalMem
     val models = File(app.filesDir, "models").apply { mkdirs() }
     private val dataFile = File(app.filesDir, "data.json"); private val logFile = File(app.filesDir, "voiceflow.log")
-    private val english = Executors.newSingleThreadExecutor(); private val native = Executors.newSingleThreadExecutor(); private val heavy = Executors.newSingleThreadExecutor(); private val net = Executors.newSingleThreadExecutor()
+    private val english = Executors.newSingleThreadExecutor(); private val native = Executors.newSingleThreadExecutor(); private val heavy = Executors.newSingleThreadExecutor(); private val net = Executors.newSingleThreadExecutor(); private val small = Executors.newSingleThreadExecutor()
     private val handles = HashMap<String, Long>()
     // Fast processor cores only: the slow ones hold the others up.
     private val threads = run { val f = (0 until Runtime.getRuntime().availableProcessors()).map { try { File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toLong() } catch (e: Exception) { 0L } }; val top = f.maxOrNull() ?: 0L; (if (top == 0L) f.size / 2 else f.count { it >= top * 0.8 }).coerceIn(2, 4) }
+
+    private var web: File? = Updates.choose(app) // a newer version of the pages, if one was fetched
+    val version get() = web?.name ?: BuildConfig.VERSION_NAME
+    fun url(page: String) = web?.let { "file://" + File(it, page).path } ?: "file:///android_asset/$page"
+    private fun data(n: String) = web?.let { File(it, n) }?.takeIf { it.exists() }?.readBytes() ?: app.assets.open(n).readBytes()
+    /** Starts the pages again from the newest version on the phone. */
+    private fun again() { main.post { web = Updates.choose(app); page?.destroy(); open(); for (l in listeners.toList()) l.reload() } }
 
     init { open() }
     private fun open() {
@@ -48,8 +55,10 @@ class Core private constructor(private val app: Context) {
             settings.javaScriptEnabled = true; settings.allowFileAccess = true; addJavascriptInterface(Bridge(), "Native")
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             webViewClient = object : WebViewClient() { override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { log("page restarted"); v.destroy(); if (page === v) { open(); for (l in listeners.toList()) l.finished("", "Please say that again") }; return true } }
-            loadUrl("file:///android_asset/core.html")
+            loadUrl(url("core.html"))
         }
+        // A fetched version that does not start is dropped.
+        val now = page; if (web != null) main.postDelayed({ if (page === now && !up) { log("version $version did not start"); Updates.drop(app); web = null; page?.destroy(); open(); for (l in listeners.toList()) l.reload() } }, 15_000L)
     }
     fun js(code: String) { main.post { if (up) page?.evaluateJavascript(code, null) else synchronized(early) { early.add(code) } } }
     private fun q(s: String) = JSONObject.quote(s).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -60,9 +69,9 @@ class Core private constructor(private val app: Context) {
         val mic = app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         net.execute {
             val own = try { unpackEnglish(); true } catch (e: Exception) { log("english: ${e.message}"); false }
-            val list = JSONArray(String(app.assets.open("models.json").readBytes())); val missing = JSONArray()
+            val list = JSONArray(String(data("models.json"))); val missing = JSONArray()
             for (i in 0 until list.length()) { val f = list.getJSONObject(i); if (File(models, f.getString("to")).length() != f.optLong("raw", f.getLong("size"))) missing.put(f.getString("to")) }
-            js("Core.update(" + JSONObject().put("memory", memory).put("mic", mic).put("typing", typing).put("missing", missing).put("english", own).put("version", BuildConfig.VERSION_NAME) + ")")
+            js("Core.update(" + JSONObject().put("memory", memory).put("mic", mic).put("typing", typing).put("missing", missing).put("english", own).put("version", version) + ")")
         }
     }
     /** English comes inside the app. The engine needs real files, so it is unpacked once. */
@@ -88,7 +97,7 @@ class Core private constructor(private val app: Context) {
 
     private var pausing = false
     private fun run(id: Int, what: String, a: JSONObject) {
-        val role = a.optString("role"); val rec = recording; val where = when (what) { "speech" -> lane(role); "download" -> net; "remove" -> lane(a.getString("pack")); else -> heavy }
+        val role = a.optString("role"); val rec = recording; val where = when (what) { "speech" -> lane(role); "download" -> net; "check", "update", "open" -> small; "remove" -> lane(a.getString("pack")); else -> heavy }
         where.execute {
             var out = "null"; var error = ""
             try {
@@ -96,6 +105,9 @@ class Core private constructor(private val app: Context) {
                     "speech" -> out = q(String(Engine.speechRun(handle(role), rec.data, a.getInt("from").coerceAtLeast(0), a.getInt("to").coerceAtMost(rec.size), a.getInt("lead"), a.getInt("tail"))))
                     "translate" -> { if (memory < 5_000_000_000) drop("write"); out = q(String(Engine.translateRun(handle("translate"), a.getString("text").toByteArray(), a.getInt("tag")))) }
                     "write" -> { val h = if (synchronized(handles) { handles["write"] } == null) { if (memory < 5_000_000_000) synchronized(handles) { handles.remove("translate") }?.let { Engine.translateFree(it) }; handle("write") } else handle("write"); out = q(String(Engine.writerRun(h, a.getString("system").toByteArray(), a.getString("prompt").toByteArray(), a.getInt("max"), a.getLong("ms")))) }
+                    "check" -> out = Updates.check(app, version)?.toString() ?: "null"
+                    "update" -> { Updates.fetch(app, a) { n -> js("Core.updating($n)") }; log("update ready ${a.getString("version")}") }
+                    "open" -> app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Updates.HOME)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     "remove" -> { val p = a.getString("pack"); synchronized(handles) { handles.remove(p) }?.let { when (p) { "translate" -> Engine.translateFree(it); "write" -> Engine.writerFree(it); else -> Engine.speechFree(it) } }; val fs = a.getJSONArray("files"); for (i in 0 until fs.length()) for (x in listOf("", ".part", ".tmp")) File(models, fs.getString(i) + x).delete(); refresh() }
                     "download" -> { pausing = false; Downloads.fetch(models, a.getJSONArray("files"), a.getLong("before"), { pausing }) { n, step -> js("Core.progress($n,${q(step)})") }; refresh() }
                 }
@@ -107,11 +119,12 @@ class Core private constructor(private val app: Context) {
     private inner class Bridge {
         @JavascriptInterface fun load() = try { dataFile.readText() } catch (e: Exception) { "" }
         @JavascriptInterface fun save(s: String) { val t = File(dataFile.path + ".tmp"); t.writeText(s); t.renameTo(dataFile) }
-        @JavascriptInterface fun asset(n: String) = String(app.assets.open(n).readBytes())
+        @JavascriptInterface fun asset(n: String) = String(data(n))
+        @JavascriptInterface fun restart() = again()
         @JavascriptInterface fun log(s: String) = this@Core.log(s)
         @JavascriptInterface fun call(id: Int, what: String, args: String) = run(id, what, JSONObject(args))
         @JavascriptInterface fun pause() { pausing = true }
-        @JavascriptInterface fun ready() { main.post { up = true; val e = synchronized(early) { early.toList().also { early.clear() } }; refresh(); e.forEach { js(it) } } }
+        @JavascriptInterface fun ready() { main.post { up = true; Updates.started(app); log("running $version"); val e = synchronized(early) { early.toList().also { early.clear() } }; refresh(); e.forEach { js(it) } } }
         @JavascriptInterface fun settings(s: String) { settings = JSONObject(s) }
         @JavascriptInterface fun emit(ch: String, s: String) { main.post { for (l in listeners.toList()) l.state(s) } }
         @JavascriptInterface fun answer(id: Int, s: String) { main.post { for (l in listeners.toList()) l.answer(id, s) } }

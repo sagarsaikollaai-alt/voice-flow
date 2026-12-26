@@ -33,6 +33,8 @@ Not sure which Mac you have? Open the Apple menu and choose **About This Mac**.
 
 Everything runs on your own device and works without internet once it is added.
 
+New versions show up inside the app. One press updates it, usually less than 1 MB.
+
 **On Windows**
 
 ![Voice Flow on Windows](docs/home.png)

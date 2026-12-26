@@ -11,6 +11,7 @@
     "buildResources": "build"
   },
   "files": [
+    "boot.js",
     "main.js",
     "preload.js",
     "src/**",

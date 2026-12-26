@@ -13,17 +13,17 @@ jobs:
       - uses: actions/cache@v4
         with: { path: "~/.gradle/caches\nandroid/app/.cxx", key: "android-${{ hashFiles('android/**/*.kts', 'android/get-deps.sh', 'android/app/src/main/cpp/**') }}" }
       - name: Build
-        env: { KEY: "${{ secrets.VF_KEYSTORE_B64 }}", VF_KEY_PASS: "${{ secrets.VF_KEY_PASS }}" }
+        env: { KEY: "${{ secrets.VF_KEYSTORE_B64 }}", VF_KEY_PASS: "${{ secrets.VF_KEY_PASS }}", VF_UPDATE_KEY: "${{ secrets.VF_UPDATE_KEY }}" }
         run: |
           echo "$KEY" | base64 -d > /tmp/vf.p12; export VF_KEYSTORE=/tmp/vf.p12
           export VF_NDK=$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1); echo "NDK $VF_NDK"; echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           gradle -p android --no-daemon -q assembleRelease assembleDebug; rm /tmp/vf.p12
-          mkdir -p out; cp android/app/build/outputs/apk/release/app-release.apk out/Voice-Flow-Android.apk; cp android/app/build/outputs/apk/debug/app-debug.apk out/test.apk; ls -l out; sha256sum out/*
+          mkdir -p out; cp android/app/build/outputs/apk/release/app-release.apk out/Voice-Flow-Android.apk; mkdir test-files; cp android/app/build/outputs/apk/debug/app-debug.apk test-files/test.apk; VERSION=$(node -p "require('./package.json').version.replace(/\d+$/, x => +x + 1)") node tools/update.js test-files/update "Test update"; ls -l out; sha256sum out/*
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs out/Voice-Flow-Android.apk | head -3; unzip -l out/Voice-Flow-Android.apk | grep '\.so'
       - uses: actions/upload-artifact@v4
         with: { name: Voice-Flow-Android, path: out/Voice-Flow-Android.apk, compression-level: 0, retention-days: 14 }
       - uses: actions/upload-artifact@v4
-        with: { name: android-test, path: out/test.apk, compression-level: 0, retention-days: 3 }
+        with: { name: android-test, path: test-files, compression-level: 0, retention-days: 3 }
   test:
     needs: build
     runs-on: ubuntu-latest

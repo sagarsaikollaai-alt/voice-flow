@@ -9,7 +9,7 @@ const call = (what, args = {}) => new Promise((ok, no) => { waiting.set(++seq, {
 const done = (id, result, error) => { const w = waiting.get(id); waiting.delete(id); if (w) error ? w.no(new Error(error)) : w.ok(result); };
 
 const DEFAULTS = {
-  settings: { languages: { en: true, te: true, hi: true }, sounds: true, ignorePc: true, cleanup: true, numbers: true, mixed: true, always: false, saveHistory: true, asked: false },
+  settings: { languages: { en: true, te: true, hi: true }, sounds: true, ignorePc: true, cleanup: true, numbers: true, mixed: true, always: false, saveHistory: true, asked: false, updates: true },
   tones: { personal: 'casual', work: 'formal', email: 'formal', other: 'formal' }, dictionary: [], snippets: [], notes: [], history: [], totals: { words: 0, seconds: 0, days: {} },
 };
 let db; try { const j = JSON.parse(N.load() || '{}'); db = { ...DEFAULTS, ...j, settings: { ...DEFAULTS.settings, ...j.settings, languages: { ...DEFAULTS.settings.languages, ...j.settings?.languages } }, tones: { ...DEFAULTS.tones, ...j.tones } }; } catch { db = structuredClone(DEFAULTS); }
@@ -22,9 +22,21 @@ const L = () => { const s = db.settings.languages, l = { te: s.te && have('te'),
 const canWrite = () => !phone.memory || phone.memory >= 3e9; // grammar needs a phone with enough memory
 const ready = () => !!phone.english;
 const packs = () => Object.fromEntries(PACKS.map(p => [p, { size: size(of(p)), have: have(p), ...getting[p] }]));
-const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, packs: packs(), ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), version: phone.version });
+const view = () => ({ labels: { dictate: '', long: '', command: '' }, settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history, totals: db.totals, packs: packs(), ready: ready(), llm: 'cpu', needs: { mic: !phone.mic, typing: !phone.typing }, canWrite: canWrite(), version: phone.version, update });
 const push = () => N.emit('state', JSON.stringify(view()));
 
+// ---- updates: only pages and rules, well under 1 MB ----
+let checked = 0, update = null;
+async function lookForUpdate() {
+  if (!db.settings.updates || update?.step || Date.now() - checked < 3 * 3600e3) return; checked = Date.now();
+  try { const u = await call('check'); update = u && { ...u, later: update?.version === u.version && update.later }; if (u) log('update found', u.version, u.full ? 'full' : 'small'); push(); } catch (e) { checked = 0; log('update check', e.message); }
+}
+async function getUpdate(act) {
+  if (!update || update.step) return; if (act === 'later') { update.later = true; return push(); } if (update.full) return call('open');
+  update.step = 'Downloading'; update.done = 0; delete update.error; push();
+  try { await call('update', update); update.step = 'Restarting'; push(); while (busy || live || now) await new Promise(r => setTimeout(r, 300)); N.restart(); } catch (e) { update.step = ''; update.error = /resolve host|connect|timeout/i.test(e.message) ? 'No internet connection. Check it and try again.' : e.message; push(); }
+}
+const updating = n => { if (update) { update.done = n; push(); } };
 // ---- hearing ------------------------------------------------------------------
 const heard = (role, r) => words(r, role === 'en', role === 'en' ? (r.lead || 0) / RATE : 0, .65); // the small English model sounds less sure than the PC's
 async function speech(role, a, b) { const lead = role === 'en' && b - a < RATE ? 3200 : 0; return heard(role, { ...JSON.parse(await call('speech', { role, from: a, to: b, lead, tail: 4800 })), lead }); }
@@ -91,18 +103,18 @@ function pack(p, act) {
   if (act === 'stop') { if (now === p) N.pause(); else delete getting[p]; return push(); }
   if (act === 'remove') { if (g?.step) return; return queue = queue.then(() => call('remove', { pack: p, files: of(p).map(f => f.to) })).catch(e => log('remove', e.message)); }
   if (act !== 'get' || g?.step || have(p)) return; const files = missing(p), total = size(of(p)), before = total - size(files); getting[p] = { step: 'Waiting', done: before, total }; if (p in db.settings.languages) { db.settings.languages[p] = true; save(); } push();
-  queue = queue.then(async () => { if (!getting[p]) return; now = p; try { await call('download', { files, before }); phone.missing = (phone.missing || []).filter(t => !files.some(f => f.to === t)); delete getting[p]; log('added', p); } catch (e) { if (e.message === 'paused') delete getting[p]; else getting[p] = { error: e.message }; } now = ''; update({}); });
+  queue = queue.then(async () => { if (!getting[p]) return; now = p; try { await call('download', { files, before }); phone.missing = (phone.missing || []).filter(t => !files.some(f => f.to === t)); delete getting[p]; log('added', p); } catch (e) { if (e.message === 'paused') delete getting[p]; else getting[p] = { error: e.message }; } now = ''; refresh({}); });
 }
 const progress = (n, step) => { if (now && getting[now]) { getting[now].done = n; getting[now].step = step; push(); } };
-const update = p => { Object.assign(phone, p); N.settings(JSON.stringify({ ...db.settings, packs: Object.keys(L()).filter(l => L()[l]), ready: ready() })); push(); };
+const refresh = p => { Object.assign(phone, p); N.settings(JSON.stringify({ ...db.settings, packs: Object.keys(L()).filter(l => L()[l]), ready: ready() })); push(); };
 // ---- calls from the visible page --------------------------------------------------
 const LIMITS = { dictionary: ['word', 'heard'], snippets: ['trigger', 'text'], notes: ['text'] };
 const API = {
-  state: view, settings(p) { for (const k in p) if (k in DEFAULTS.settings) db.settings[k] = p[k]; save(); update({}); },
-  tone(c, t) { if (c in db.tones) { db.tones[c] = t; save(); push(); } }, pack,
+  state: view, settings(p) { for (const k in p) if (k in DEFAULTS.settings) db.settings[k] = p[k]; save(); refresh({}); },
+  update: act => { getUpdate(act); }, tone(c, t) { if (c in db.tones) { db.tones[c] = t; save(); push(); } }, pack,
   put(list, item) { if (!LIMITS[list]) return; const c = { id: item.id || Date.now(), at: Date.now() }; for (const k of LIMITS[list]) c[k] = String(item[k] || '').slice(0, 20000); const i = db[list].findIndex(x => x.id === c.id); i < 0 ? db[list].unshift(c) : db[list][i] = c; save(); push(); return c.id; },
   remove(list, id) { if (LIMITS[list] || list === 'history') { db[list] = id === 'all' ? [] : db[list].filter(x => x.id !== id); save(); push(); } },
 };
 const ask = (id, name, args) => { let r = null; try { r = API[name]?.(...JSON.parse(args)); } catch (e) { log(name, e.message); } N.answer(id, JSON.stringify(r ?? null)); };
-window.Core = { done, start, cancel, finish, pcm, progress, update, ask };
+window.Core = { done, start, cancel, finish, pcm, progress, update: p => { refresh(p); lookForUpdate(); }, updating, ask };
 N.ready();
