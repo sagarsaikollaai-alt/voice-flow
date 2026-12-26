@@ -2,7 +2,9 @@
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path'), T = require('../../src/text'), S = path.resolve('shots'); fs.mkdirSync(S, { recursive: true });
 const adb = (...a) => { try { return execFileSync('adb', a, { encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 }).trim(); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 300); } }, sh = c => adb('shell', c), sleep = ms => new Promise(r => setTimeout(r, ms)); let bad = 0;
 const check = (n, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (more ? '  ' + more : '')); }, shot = n => { try { fs.writeFileSync(path.join(S, n + '.png'), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 20000 })); } catch {} };
-const log = () => sh('logcat -d -v raw -s VoiceFlow:I'), pad = () => (sh('logcat -d -v raw -s Pad:I').split('\n').filter(l => /^\[/.test(l)).at(-1) || '[]').slice(1, -1), clear = () => sh('logcat -c');
+// Clearing the phone's log can fail, so each step writes a mark and reads only what comes after it.
+let mark = 0; const clear = () => { mark++; for (const t of ['VoiceFlow', 'Pad']) sh(`log -p i -t ${t} MARK-${mark}-`); }, since = t => { const x = sh(`logcat -d -v raw -s ${t}:I`), i = x.lastIndexOf(`MARK-${mark}-`); return i < 0 ? mark ? '' : x : x.slice(i + 8); };
+const log = () => since('VoiceFlow'), pad = () => (since('Pad').split('\n').filter(l => /^\[/.test(l)).at(-1) || '[]').slice(1, -1);
 const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { const r = f(); if (r) return r; await sleep(400); } return null; };
 const SVC = 'app.voiceflow/app.voiceflow.VoiceService', mem = () => (sh('dumpsys meminfo app.voiceflow').match(/TOTAL PSS:\s+(\d+)/) || [])[1];
 // Android describes a web page only from the second look on, so look again until the text is there.
