@@ -2,6 +2,7 @@
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os'), koffi = require('koffi');
 const w = require('../../src/win32'), T = require('../../src/text'), C = require('../../src/chords');
 const kb = koffi.load('user32.dll').func('void __stdcall keybd_event(uint8 vk, uint8 scan, uint32 f, uintptr_t e)'), VK = { ctrl: 0x11, alt: 0x12, shift: 0x10, win: 0x5b };
+const u = koffi.load('user32.dll'), moveTo = u.func('bool __stdcall SetCursorPos(int x, int y)'), mouse = u.func('void __stdcall mouse_event(uint32 f, uint32 x, uint32 y, uint32 d, uintptr_t e)');
 const press = c => c.split('+').forEach(k => kb(VK[k], 0, 0, 0)), release = c => c.split('+').reverse().forEach(k => kb(VK[k], 0, 2, 0));
 const sleep = ms => new Promise(r => setTimeout(r, ms)), exe = process.argv[2], models = path.resolve(process.argv[3]), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-')); let bad = 0, pads = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (more ? '  ' + more : '')); };
@@ -12,11 +13,12 @@ async function pad(start = '') {
   const file = path.join(tmp, `pad-${++pads}.txt`); if (start) fs.writeFileSync(file + '.start', start);
   const p = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'pad.ps1'), file], { stdio: 'inherit' });
   for (let i = 0; i < 80 && !fs.existsSync(file); i++) await sleep(250); await sleep(600);
+  moveTo(400, 74); mouse(2, 0, 0, 0, 0); mouse(4, 0, 0, 0, 0); await sleep(500); // click its title bar, like a person going to another app
   check('test window is in front', w.activeApp().title === 'Test pad', JSON.stringify(w.activeApp())); return { read: () => fs.readFileSync(file, 'utf8').trim(), close: () => p.kill() };
 }
 async function session(name, wav, body) {
   const data = fs.mkdtempSync(path.join(tmp, name + '-')), log = () => { try { return fs.readFileSync(path.join(data, 'voiceflow.log'), 'utf8'); } catch { return ''; } };
-  const app = spawn(exe, ['--use-fake-device-for-media-stream', '--disable-features=AudioServiceSandbox', `--use-file-for-fake-audio-capture=${wav}%noloop`], { env: { ...process.env, VF_DATA: data, VF_MODELS: models, VF_TRACE: '1' }, stdio: 'ignore' });
+  const app = spawn(exe, ['--hidden', '--use-fake-device-for-media-stream', '--disable-features=AudioServiceSandbox', `--use-file-for-fake-audio-capture=${wav}%noloop`], { env: { ...process.env, VF_DATA: data, VF_MODELS: models, VF_TRACE: '1' }, stdio: 'ignore' });
   for (let i = 0; i < 200 && !log().includes('speech models ready'); i++) await sleep(400);
   check(name + ': speech models start', log().includes('speech models ready')); await sleep(2500); if (name === 'te') shot('home');
   try { await body({ log, db: () => JSON.parse(fs.readFileSync(path.join(data, 'data.json'), 'utf8')) }); } finally { console.log(log().split('\n').filter(Boolean).map(l => '    ' + l.slice(25)).join('\n')); try { execFileSync('taskkill', ['/PID', app.pid, '/T', '/F'], { stdio: 'ignore' }); } catch {} await sleep(1500); }
