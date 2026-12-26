@@ -41,6 +41,7 @@ class Keyboard : InputMethodService(), Core.Listener {
     }
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreateInputView(): View {
+        @Suppress("DEPRECATION") window?.window?.let { it.navigationBarColor = 0xFFECE8DD.toInt(); it.decorView.systemUiVisibility = it.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
         val b = Bubble(this).also { bubble = it }; b.setOnClickListener { tap() }
         val t = TextView(this).also { says = it }.apply { textSize = 14f; gravity = Gravity.CENTER; setTextColor(0xFF6D6A61.toInt()); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val back = key("⌫", "Delete", 1.4f) { erase() }; val again = object : Runnable { override fun run() { erase(); core.main.postDelayed(this, 60) } } // held down, it keeps deleting
