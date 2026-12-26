@@ -175,7 +175,8 @@ async function translate(parts) {
 }
 ipcMain.on('bar-action', (_, a) => { log('bar button', a); if (keys.state === 'locked' || keys.state === 'locking') { const m = keys.mode; keys.reset(); keys.emit(a === 'done' ? 'stop' : 'cancel', m); } });
 
-async function polish(raw, lang, app) {
+async function polish(raw, lang, app, translated) {
+  if (translated) raw = T.sentenceCase(raw);
   let s = T.applyDictionary(lang === 'en' ? T.removeFillers(raw) : raw, db.dictionary);
   const whole = T.exactSnippet(s, db.snippets); if (whole) return whole.text;
   // Grammar and wording, English only.
@@ -184,7 +185,7 @@ async function polish(raw, lang, app) {
     // A long dictation is corrected a few sentences at a time; a part that fails keeps its own words.
     const out = []; const until = Date.now() + 30000;
     for (const part of T.chunks(raw, 500)) {
-      let fixed = T.removeFillers(part); try { if (Date.now() < until) { const r = await llm.ask({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }, 12000); if (T.acceptCleanup(part, r, lang)) fixed = r; else log('cleanup rejected'); } } catch (e) { log('cleanup', e.message); }
+      let fixed = T.removeFillers(part); try { if (Date.now() < until) { const r = await llm.ask({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }, 12000); if (T.acceptCleanup(part, r, lang) && (!translated || T.faithful(part, r))) fixed = r; else log('cleanup rejected'); } } catch (e) { log('cleanup', e.message); }
       out.push(fixed);
     }
     s = T.applyDictionary(out.join(' '), db.dictionary);
@@ -239,9 +240,9 @@ async function handle(mode, s, where, t0) {
       if (!['gpu', 'cpu'].includes(llmState)) throw new Error('The text model is still loading');
       if (picked.length > 6000) throw new Error('That selection is too long to edit');
       const cmd = script(picked, '') && T.asksEnglish(raw); // translating selected text is a job for the translation model
-      text = cmd ? await polish((await translate(T.sentences(picked).map(x => ({ text: x, lang: script(x, 'en') })))).raw, 'en', where) : await llm.ask({ kind: 'edit', instruction: raw, text: picked }, 90000);
+      text = cmd ? await polish((await translate(T.sentences(picked).map(x => ({ text: x, lang: script(x, 'en') })))).raw, 'en', where, true) : await llm.ask({ kind: 'edit', instruction: raw, text: picked }, 90000);
       if (!text) throw new Error('No result, your text is unchanged');
-    } else text = await polish(raw, lang, where);
+    } else text = await polish(raw, lang, where, translated);
     last = text; const t2 = Date.now(); const ok = await paste(text, where);
     log('done', translated ? 'translate' : mode, lang, 'margin', margin.toFixed(2), 'audio', seconds.toFixed(1) + 's', 'speech', t1 - t0 + 'ms', 'ready', t2 - t0 + 'ms');
     const words = T.count(mode === 'command' ? raw : text), day = new Date().toLocaleDateString('en-CA');

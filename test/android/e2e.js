@@ -22,7 +22,7 @@ const near = (f, max) => got => { const a = [...T.words(JSON.parse(fs.readFileSy
   check('no PC words on the phone screen', !/this (Mac|PC)|Ctrl|Windows/.test(sh('uiautomator dump /sdcard/w.xml; cat /sdcard/w.xml'))); const here = await until(() => /ready/.test(sh('run-as app.voiceflow ls files/models/write 2>/dev/null').replace(/qwen3.5-0.8b-q4.gguf$/m, 'ready')), 600000); check('all models downloaded', !!here, Math.round((Date.now() - t0) / 1000) + ' s'); await sleep(2500); shot('app-home');
   sh(`settings put secure enabled_accessibility_services ${SVC}; settings put secure accessibility_enabled 1`); check('floating button service starts', !!await until(() => /floating button ready/.test(log()), 20000));
   await dictate('telugu', 'te', { seconds: 9.6, want: near('te', 25) }); await dictate('hindi', 'hi', { seconds: 8, want: near('hi', 25) }); await dictate('english', 'en', { seconds: 8, want: g => /boil\w* water/i.test(g) && /minute/i.test(g) && /several minutes/i.test(g) });
-  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /metal/i.test(g) && !/[\u0c00-\u0c7f]|translate/i.test(g) });
+  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /metal/i.test(g) && !/[\u0c00-\u0c7f]|translate|sodium|body|world/i.test(g) });
   await dictate('grammar', 'grammar', { seconds: 11.5, want: g => /went to the office/i.test(g) && /two children|2 children/i.test(g) && !/don't gave|childrens/i.test(g) });
   await dictate('middle', 'en', { seconds: 8, before: 'Hello Ravi. Bye.', cursor: 11, want: g => /^Hello Ravi\. In some areas/.test(g) && /Bye\.$/.test(g) });
   // Microphone: is it really open for us while another app is in front?

@@ -12,3 +12,8 @@ test('the instruction works in Telugu and Hindi too', () => {
 });
 test('translator text in and out', () => { eq(prepare('నేను ౧౦ గంటలకు వస్తాను.', 'te'), 'नेनु 10 गंटलकु वस्तानु .'); eq(tidyEnglish("I am at ten o 'clock , don 't wait ."), "I am at ten o'clock, don't wait."); });
 test('long text is corrected in pieces and nothing is lost', () => { const s = Array.from({ length: 40 }, (_, i) => `This is sentence number ${i}.`).join(' '), c = T.chunks(s, 300); eq(c.join(' '), s); eq(c.length > 3 && c.every(x => x.length < 330), true); });
+test('polishing a translation never adds something nobody said', () => {
+  for (const [a, b] of [['Elements such as calcium, potassium, and are considered metals.', 'Elements such as calcium, potassium, and sodium are considered metals.'], ['Calcium and potassium are metals, there are also silver.', 'Calcium and potassium are metals in the body, and there is also silver.'], ['I will come tomorrow.', 'I will come tomorrow with my family.']]) eq(T.faithful(a, b), false, b);
+  for (const [a, b] of [['i will be at the office tomorrow at ten am please keep the file ready', 'I will be at the office tomorrow at 10 a.m. Please keep the file ready.'], ["I am not feeling well today so I can't come to the meeting.", "I'm not feeling well today, so I can't make it to the meeting."], ['He have went to school.', 'He went to school.']]) eq(T.faithful(a, b), true, b);
+  eq(T.sentenceCase('i am here. are you coming? i think so'), 'I am here. Are you coming? I think so');
+});

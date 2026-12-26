@@ -54,12 +54,13 @@ async function translate(parts) {
   return { lang: 'en', raw: out.join(' '), said: parts.map(p => p.text).join(' '), translated: parts.some(p => p.lang !== 'en') };
 }
 // ---- writing ------------------------------------------------------------------
-async function polish(raw, lang, app) {
+async function polish(raw, lang, app, translated) {
+  if (translated) raw = T.sentenceCase(raw);
   let s = T.applyDictionary(lang === 'en' ? T.removeFillers(raw) : raw, db.dictionary); const whole = T.exactSnippet(s, db.snippets); if (whole) return whole.text;
   if (db.settings.cleanup && lang === 'en' && canWrite() && !missing().some(f => f.pack === 'write') && T.count(raw) >= 3) {
     const out = [], until = Date.now() + 25000;
     for (const part of T.chunks(raw, 300)) {
-      let fixed = T.removeFillers(part); try { if (Date.now() < until) { const p = prompt({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }), r = (await call('write', { system: p.system, prompt: p.prompt, max: Math.min(p.max, 60 + T.count(part) * 3), ms: until - Date.now() })).trim(); if (T.acceptCleanup(part, r, 'en')) fixed = r; else log('correction not used'); } } catch (e) { log('grammar', e.message); }
+      let fixed = T.removeFillers(part); try { if (Date.now() < until) { const p = prompt({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }), r = (await call('write', { system: p.system, prompt: p.prompt, max: Math.min(p.max, 60 + T.count(part) * 3), ms: until - Date.now() })).trim(); if (T.acceptCleanup(part, r, 'en') && (!translated || T.faithful(part, r))) fixed = r; else log('correction not used'); } } catch (e) { log('grammar', e.message); }
       out.push(fixed);
     }
     s = T.applyDictionary(out.join(' '), db.dictionary);
@@ -75,7 +76,7 @@ async function finish(app) {
   try {
     const seconds = s.samples / RATE; if (seconds < .3 || s.peak < .0015) return N.finished('', "Didn't hear anything");
     const { lang, raw, said, translated } = await transcribe(s), t1 = Date.now(); if (!raw) return N.finished('', "Didn't catch that");
-    if (!translated) lastLang = lang; const text = await polish(raw, lang, { exe: app || '', title: '' }), n = T.count(text), day = new Date().toLocaleDateString('en-CA');
+    if (!translated) lastLang = lang; const text = await polish(raw, lang, { exe: app || '', title: '' }, translated), n = T.count(text), day = new Date().toLocaleDateString('en-CA');
     log('done', translated ? 'translate' : 'dictate', lang, 'audio', seconds.toFixed(1) + 's', 'speech', t1 - t0 + 'ms', 'ready', Date.now() - t0 + 'ms'); N.finished(text, '');
     db.totals.words += n; db.totals.seconds += seconds; db.totals.days[day] = (db.totals.days[day] || 0) + n;
     if (db.settings.saveHistory) { db.history.unshift({ id: Date.now(), mode: 'dictate', lang, raw: said || raw, text, alt: '', app: (app || '').split(' ').slice(1).join(' '), words: n }); db.history.length = Math.min(db.history.length, 1000); } save(); push();

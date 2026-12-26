@@ -50,10 +50,17 @@ function applyTone(s, tone) {
   return s;
 }
 // Fillers, spoken corrections or lists that simple rules cannot fix.
+// For a translation: may the corrected version be used? Only if it brings no word of its own: every new word is a small one or a form of one already there.
+const SMALL = new Set('the a an and or but so of to in on at for with by from as is are was were be been being am do does did have has had will would can could should may might must not no this that these those it its he she they we you i me my your his her their our them him us there here who which what when where how if then than also too very much more most make makes made making get gets got getting come comes came coming go goes went going let please just still yet now only while because up out about into over such like well able unable don doesn didn won can couldn shouldn isn aren wasn weren haven hasn hadn ll ve re'.split(' '));
+function faithful(before, after) {
+  const have = words(before), split = w => w.replace(/'/g, ' ').split(' ').filter(Boolean), stem = w => w.slice(0, Math.max(3, Math.min(5, w.length - 2))), stems = new Set(have.flatMap(split).map(stem));
+  return words(after).flatMap(split).every(w => /\d/.test(w) || SMALL.has(w) || w.length < 3 || stems.has(stem(w)));
+}
+const sentenceCase = s => s.replace(/(^|[.!?]\s+)(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\bi\b(?=['\s]|$)/g, 'I');
 const needsCleanup = s => /\b(no wait|scratch that|i mean|actually|sorry|you know|kind of|sort of|first(ly)?\b.*\bsecond|um+|uh+|er+m*)\b|\b(\w+)[, ]+\3\b/i.test(s) && count(s) >= 4;
 const finish = (s, lang) => /[.!?।…\n]$/.test(s) || !s ? s : s + languages.stop(lang);
 // Whole sentences, joined into pieces of at most "max" letters.
 const sentences = s => s.split(/(?<=[.!?।])\s+|\n+/).filter(x => x.trim());
 function chunks(s, max) { const out = []; for (const x of sentences(s)) { if (out.length && out.at(-1).length + x.length < max) out[out.length - 1] += ' ' + x; else out.push(x); } return out; }
 const asksEnglish = s => require('./command').english(s.split(/\s+/).map(w => ({ w }))) > 0 || /\b(translat\w*|in|into|to)\b.*\benglish\b/i.test(s);
-module.exports = { sentences, chunks, asksEnglish, words, count, distance, removeFillers, applyDictionary, exactSnippet, inlineSnippets, acceptCleanup, category, applyTone, finish, needsCleanup, script, tidy };
+module.exports = { faithful, sentenceCase, sentences, chunks, asksEnglish, words, count, distance, removeFillers, applyDictionary, exactSnippet, inlineSnippets, acceptCleanup, category, applyTone, finish, needsCleanup, script, tidy };
