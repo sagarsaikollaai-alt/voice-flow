@@ -1,17 +1,17 @@
 name: Publish a release
 on:
   workflow_dispatch:
-    inputs: { runs: { description: "Build run numbers: Mac and Windows, separated by a space", required: true }, tag: { description: Release tag, required: true }, notes: { description: What changed, required: true } }
+    inputs: { runs: { description: "Build run numbers: Mac, Windows and Android, separated by spaces", required: true }, tag: { description: Release tag, required: true }, notes: { description: What changed, required: true } }
 permissions: { contents: write, actions: read }
 jobs:
   publish:
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUNS: "${{ inputs.runs }}", TAG: "${{ inputs.tag }}", NOTES: "${{ inputs.notes }}" }
     steps:
-      # The release stays hidden until all three files are in it, so the download links never break.
+      # The release stays hidden until all four files are in it, so the download links never break.
       - run: |
           set -euo pipefail
           for r in $RUNS; do test "$(gh run view "$r" --json conclusion --jq .conclusion)" = success; gh run download "$r" --pattern 'Voice-Flow-*' --dir files; done
-          sha256sum files/*/*; test "$(ls files/*/* | wc -l)" = 3
+          sha256sum files/*/*; test "$(ls files/*/* | wc -l)" = 4
           gh release create "$TAG" files/*/* --draft --target "$GITHUB_SHA" --title "Voice Flow ${TAG#v}" --notes "$NOTES"
           gh release edit "$TAG" --draft=false --latest

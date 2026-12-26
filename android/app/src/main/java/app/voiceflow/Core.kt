@@ -75,7 +75,8 @@ class Core private constructor(private val app: Context) {
     private fun lane(what: String) = when (what) { "en" -> english; "te", "hi" -> native; else -> heavy }
     private fun drop(what: String) = lane(what).execute { val h = synchronized(handles) { handles.remove(what) } ?: return@execute; when (what) { "translate" -> Engine.translateFree(h); "write" -> Engine.writerFree(h); else -> Engine.speechFree(h) }; log("released $what") }
     private val rest = Runnable { for (w in listOf("en", "te", "hi", "translate", "write")) drop(w) }
-    fun used() { main.removeCallbacks(rest); main.postDelayed(rest, if (memory < 5_000_000_000) 4 * 60_000L else 20 * 60_000L) }
+    private val lighter = Runnable { drop("write"); drop("translate") } // the largest ones go first on a small phone
+    fun used() { main.removeCallbacks(lighter); if (memory < 5_000_000_000) main.postDelayed(lighter, 45_000L); main.removeCallbacks(rest); main.postDelayed(rest, if (memory < 5_000_000_000) 4 * 60_000L else 20 * 60_000L) }
     /** The person put the cursor in a text field: get the speech models ready, so the first words come fast. */
     fun warm() { used(); val packs = settings.optJSONArray("packs") ?: return; if (!settings.optBoolean("ready")) return; for (i in 0 until packs.length()) { val p = packs.getString(i); if (p == "en" || p == "te" || p == "hi") lane(p).execute { try { handle(p) } catch (e: Throwable) { log("load $p: ${e.message}") } } } }
 
