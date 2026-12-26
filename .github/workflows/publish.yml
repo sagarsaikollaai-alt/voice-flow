@@ -1,14 +1,17 @@
-name: Add Mac apps to the release
+name: Publish a release
 on:
   workflow_dispatch:
-    inputs: { run: { description: Build run number, required: true }, tag: { description: Release tag, required: true } }
+    inputs: { runs: { description: "Build run numbers: Mac and Windows, separated by a space", required: true }, tag: { description: Release tag, required: true }, notes: { description: What changed, required: true } }
 permissions: { contents: write, actions: read }
 jobs:
   publish:
     runs-on: ubuntu-latest
-    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUN: "${{ inputs.run }}", TAG: "${{ inputs.tag }}" }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUNS: "${{ inputs.runs }}", TAG: "${{ inputs.tag }}", NOTES: "${{ inputs.notes }}" }
     steps:
+      # The release stays hidden until all three files are in it, so the download links never break.
       - run: |
-          gh run download "$RUN" --pattern 'Voice-Flow-Mac-*' --dir mac
-          find mac -name '*.dmg' -exec ls -l {} + -exec sha256sum {} +
-          gh release upload "$TAG" mac/*/*.dmg --clobber
+          set -euo pipefail
+          for r in $RUNS; do test "$(gh run view "$r" --json conclusion --jq .conclusion)" = success; gh run download "$r" --pattern 'Voice-Flow-*' --dir files; done
+          sha256sum files/*/*; test "$(ls files/*/* | wc -l)" = 3
+          gh release create "$TAG" files/*/* --draft --target "$GITHUB_SHA" --title "Voice Flow ${TAG#v}" --notes "$NOTES"
+          gh release edit "$TAG" --draft=false --latest

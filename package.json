@@ -1,6 +1,6 @@
 {
   "name": "voice-flow",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Free voice typing in English, Hindi and Telugu",
   "main": "main.js",
   "scripts": {

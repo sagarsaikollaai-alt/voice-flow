@@ -1,0 +1,37 @@
+name: Windows app
+on:
+  workflow_dispatch:
+  push: { branches: ["claude/**"] }
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: test -f node_modules/electron/dist/electron.exe || node node_modules/electron/install.js
+      - run: node --test --test-timeout=10000 test/*.test.js
+      - run: npx electron-builder --win --x64 --publish never
+      - run: ls -l dist/*.exe && sha256sum dist/*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: Voice-Flow-Windows, path: dist/Voice-Flow-Setup.exe, compression-level: 0, retention-days: 14, if-no-files-found: error }
+      - uses: actions/cache@v4
+        with: { path: models-ci, key: models-win-1 }
+      - run: node test/mac/models.js models-ci
+      - name: Install the public version, then update it like a person would
+        shell: pwsh
+        run: |
+          function Find { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Voice Flow.exe' | Select-Object -First 1 }
+          curl.exe -sSL -o old.exe https://github.com/${{ github.repository }}/releases/latest/download/Voice-Flow-Setup.exe
+          foreach ($f in 'old.exe', 'dist\Voice-Flow-Setup.exe') { Start-Process $f '/S' -Wait; $a = Find; "$f -> $($a.FullName) $($a.VersionInfo.ProductVersion)" }
+          $want = (Get-Content package.json | ConvertFrom-Json).version
+          if (-not (Find).VersionInfo.ProductVersion.StartsWith($want)) { throw "expected $want" }
+          "APP=$((Find).FullName)" >> $env:GITHUB_ENV
+      - run: node test/win/e2e.js "$APP" models-ci
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots-windows, path: shots, retention-days: 14 }
