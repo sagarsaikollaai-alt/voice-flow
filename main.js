@@ -1,6 +1,6 @@
 const { app, ClipboardItem, BrowserWindow, ipcMain, screen, clipboard, Tray, Menu, nativeImage, session, globalShortcut, net, Notification, dialog, systemPreferences, shell } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { fork } = require('child_process');
-const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair, translation } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers'), updates = require('./src/updates'), OWN = require('./package.json');
+const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair, translation } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers'), updates = require('./src/updates'), { Lender } = require('./src/clip'), OWN = require('./package.json');
 
 const DIR = require('./src/home').data(), FILE = path.join(DIR, 'data.json');
 fs.mkdirSync(DIR, { recursive: true });
@@ -109,7 +109,7 @@ ipcMain.handle('update', async (e, act) => {
   if (!own(e) || !update || update.step) return; if (act === 'later') { update.later = true; return push(); }
   if (update.full) return shell.openExternal(updates.HOME); update.step = 'Downloading'; update.done = 0; delete update.error; push();
   try {
-    await updates.fetchUpdate(update, DATA, web1, n => { update.done = n; push(); }); update.step = 'Restarting'; push(); log('update ready', update.version); while (busy || live || Object.values(getting).some(g => g.job)) await sleep(300);
+    await updates.fetchUpdate(update, DATA, web1, n => { update.done = n; push(); }); update.step = 'Restarting'; push(); log('update ready', update.version); while (busy || live || lender.lent || Object.values(getting).some(g => g.job)) await sleep(300);
     quitting = true; app.relaunch({ args: process.argv.slice(1).filter(a => a !== '--hidden') }); app.quit();
   } catch (x) { log('update', x.message); update.step = ''; update.error = /ERR_|fetch|network/i.test(x.message) ? 'No internet connection. Check it and try again.' : x.message; push(); }
 });
@@ -231,19 +231,19 @@ async function restore(keep) {
   try { if (!keep.length) return clipboard.clear(); typeof keep[0] === 'string' ? await clipboard.writeText(keep[0]) : await clipboard.write(keep); }
   catch (e) { log('clipboard restore', e.message); }
 }
+const lender = new Lender({ read: () => clipboard.readText(), snapshot, restore });
 const PASTE = mac ? 'Command+V' : 'Ctrl+V';
 async function paste(text, where) {
   if (DRY) return true;
   if (needs.typing) { await clipboard.writeText(text); setBar('note', { text: `Text copied, press ${PASTE}. Allow typing in Voice Flow` }); return false; }
   const free = await released(), now = sys.activeApp();
   if (!free || sys.moved(where, now)) { await clipboard.writeText(text); setBar('note', { text: free ? `Window changed. Text copied, press ${PASTE}` : `Text copied, press ${PASTE}` }); return false; }
-  const keep = await snapshot(); await clipboard.writeText(text); await sleep(15); sys.ctrlV(); await sleep(450);
-  if (await clipboard.readText() === text) await restore(keep);
+  const keep = await lender.borrow(); await clipboard.writeText(text); await sleep(15); sys.ctrlV(); lender.giveBack(text, keep); await sleep(450);
   return true;
 }
 async function selection() {
   if (needs.typing) throw new Error('Allow typing in Voice Flow first');
-  await released(); const keep = await snapshot(); clipboard.clear(); sys.ctrlC();
+  await released(); const keep = await lender.borrow(); clipboard.clear(); sys.ctrlC();
   let s = ''; for (let i = 0; i < 12 && !s; i++) { await sleep(30); s = await clipboard.readText().catch(() => ''); }
   await restore(keep); return s;
 }

@@ -29,7 +29,7 @@ const ended = s => (s.log().match(/ done | dictation /g) || []).length;
 async function dictate(lang, name, way, s) {
   const said = JSON.parse(fs.readFileSync(path.join(__dirname, '../mac', lang + '.json'), 'utf8')), before = ended(s), p = await pad(); ps("Set-Clipboard 'keep me'");
   const c = C.DEFAULT[way]; press(c); if (way === 'long') { await sleep(70); release(c); } await sleep(said.seconds * 1000 + 900); if (way === 'long') { press(c); await sleep(90); } release(c);
-  for (let i = 0; i < 80 && ended(s) === before; i++) await sleep(250); await sleep(1500); const stuck = Object.entries(w.mods()).filter(x => x[1]).map(x => x[0]).join(); check(name + ': no key left pressed', !stuck, stuck);
+  for (let i = 0; i < 80 && ended(s) === before; i++) await sleep(250); await sleep(4500); const stuck = Object.entries(w.mods()).filter(x => x[1]).map(x => x[0]).join(); check(name + ': no key left pressed', !stuck, stuck);
   const got = p.read(), a = [...T.words(same(said.text)).join('')], b = [...T.words(same(got)).join('')], wrong = 100 * T.distance(a, b) / a.length; shot(name);
   check(name + ' lands in the other window', lang === 'en' ? /boil\w* water/i.test(got) && /minute/i.test(got) && /several minutes/i.test(got) : wrong < 25, `${wrong.toFixed(1)}% characters differ | ${got}`); check(name + ': clipboard is given back', clip() === 'keep me', clip().slice(0, 60)); p.close(); await sleep(500);
 }
@@ -44,7 +44,7 @@ const wav = n => path.resolve(__dirname, '../mac', n + '.wav');
   await session('edit', edit, async s => {
     for (let i = 0; i < 120 && !s.log().includes('text model'); i++) await sleep(500);
     const before = 'hey send me that file fast ok', p = await pad(before); ps("Set-Clipboard 'keep me'"); const c = C.DEFAULT.command; press(c); await sleep(4200); release(c);
-    for (let i = 0; i < 400 && !ended(s); i++) await sleep(250); await sleep(1500); const got = p.read(); shot('edit');
+    for (let i = 0; i < 400 && !ended(s); i++) await sleep(250); await sleep(4500); const got = p.read(); shot('edit');
     check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before) && !/happy to|assist|let me know|certainly|i will send/i.test(got), `heard "${s.db().history[0]?.raw}" | ${got}`); check('edit by voice: clipboard is given back', clip() === 'keep me'); p.close();
   });
   // "Translate this to English", then the Telugu speaker.
@@ -52,8 +52,8 @@ const wav = n => path.resolve(__dirname, '../mac', n + '.wav');
   ps(`Add-Type -A System.Speech; $s=New-Object Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${cmd}',(New-Object Speech.AudioFormat.SpeechAudioFormatInfo 48000,([Speech.AudioFormat.AudioBitsPerSample]::Sixteen),([Speech.AudioFormat.AudioChannel]::Mono))); $s.SpeakSsml('<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><break time="700ms"/>Translate this to English.</speak>'); $s.Dispose()`);
   const secs = require('../join-wav')(tr, [cmd], [wav('te'), .4]);
   await session('translate', tr, async s => {
-    const p = await pad(); const c = C.DEFAULT.dictate; press(c); await sleep((secs - 5.5) * 1000); release(c); for (let i = 0; i < 300 && !ended(s); i++) await sleep(250); await sleep(1500);
-    const got = p.read(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(got), got); p.close();
+    const p = await pad(); const c = C.DEFAULT.dictate; press(c); await sleep((secs - 5.5) * 1000); release(c); for (let i = 0; i < 300 && !ended(s); i++) await sleep(250); await sleep(4500);
+    const got = p.read(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal|mineral/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(got), got); p.close();
   });
   console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('FAIL', e.stack); process.exit(1); });

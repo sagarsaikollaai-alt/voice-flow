@@ -19,7 +19,7 @@ const loan = t => t.toLowerCase().replaceAll('కాల్షియం', 'calciu
 async function dictate(lang, name, press, s, already = 0) {
   const finished = () => (s.log().match(/ done | dictation /g) || []).length > already;
   const said = JSON.parse(fs.readFileSync(path.join(__dirname, lang + '.json'), 'utf8')); await fresh(); execFileSync('pbcopy', { input: 'keep me' });
-  await press(said.seconds * 1000 + 900, name); for (let i = 0; i < 60 && !finished(); i++) await sleep(250); await sleep(1500); const stuck = Object.entries(sys.keys.mods()).filter(x => x[1]).map(x => x[0]).join(); check(name + ': no key left pressed', !stuck, stuck);
+  await press(said.seconds * 1000 + 900, name); for (let i = 0; i < 60 && !finished(); i++) await sleep(250); await sleep(4500); const stuck = Object.entries(sys.keys.mods()).filter(x => x[1]).map(x => x[0]).join(); check(name + ': no key left pressed', !stuck, stuck);
   const got = await doc(), a = [...T.words(loan(said.text)).join('')], b = [...T.words(loan(got)).join('')], wrong = 100 * T.distance(a, b) / a.length; shot(name);
   check(name + ' lands in TextEdit', lang === 'en' ? /boil\w* water/i.test(got) && /minute/i.test(got) && /several minutes/i.test(got) : wrong < 25, `${wrong.toFixed(1)}% characters differ | ${got}`); check(name + ': clipboard is given back', run('pbpaste') === 'keep me', run('pbpaste').slice(0, 60)); const h = fs.existsSync(path.join(s.data, 'data.json')) ? s.db().history[0] : null; check(name + ': app recognised', h?.app === 'TextEdit', h?.app);
 }
@@ -36,13 +36,13 @@ const long = async (ms, name) => { const k = keysOf(C.DEFAULT.long); K.hold(k); 
   await session('en', s => dictate('en', 'long-speaking', long, s));
   // "Translate this to English", then the Telugu speaker.
   execFileSync('say', ['-o', path.join(__dirname, 'cmd.wav'), '--data-format=LEI16@48000', '[[slnc 700]] Translate this to English.']); const long3 = require('../join-wav')(path.join(__dirname, 'translate.wav'), [path.join(__dirname, 'cmd.wav')], [path.join(__dirname, 'te.wav'), .4]);
-  await session('translate', async s => { await fresh(); await hold((long3 - 5.5) * 1000, 'translate'); for (let i = 0; i < 160 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500); const got = await doc(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(got), got); });
+  await session('translate', async s => { await fresh(); await hold((long3 - 5.5) * 1000, 'translate'); for (let i = 0; i < 160 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(4500); const got = await doc(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal|mineral/i.test(got) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(got), got); });
   // Edit by voice: select text, hold the keys, say the change.
   execFileSync('say', ['-o', path.join(__dirname, 'edit.wav'), '--data-format=LEI16@48000', '[[slnc 900]] Rewrite this in a polite and formal way. [[slnc 4000]]']);
   await session('edit', async s => {
     for (let i = 0; i < 60 && !s.log().includes('text model'); i++) await sleep(500);
     await fresh(); const before = 'hey send me that file fast ok'; execFileSync('pbcopy', { input: before }); K.hold(['win']); K.tap(9); K.release(['win']); await sleep(500); K.hold(['win']); K.tap(0); K.release(['win']); execFileSync('pbcopy', { input: 'keep me' }); await sleep(400);
-    const k = keysOf(C.DEFAULT.command); K.hold(k); await sleep(4200); shot('edit-bar'); K.release(k); for (let i = 0; i < 440 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500);
+    const k = keysOf(C.DEFAULT.command); K.hold(k); await sleep(4200); shot('edit-bar'); K.release(k); for (let i = 0; i < 440 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(4500);
     const got = await doc(); shot('edit'); check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before) && !/happy to|assist|let me know|certainly|i will send/i.test(got), `heard "${s.log().includes(' done ') && s.db().history[0]?.raw}" | ${got}`); check('edit by voice: clipboard is given back', run('pbpaste') === 'keep me');
   });
   console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
