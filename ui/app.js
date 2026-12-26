@@ -85,8 +85,12 @@ function render() {
   view.replaceChildren(...[needs(), pages[page]()].flat(3).filter(Boolean));
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { flush(); page = b.dataset.p; query = ''; render(); view.scrollTop = 0; });
-flow.onState(s => { S = s; const f = document.activeElement; if (f?.name === 'cmd' && !f.value) { const y = view.scrollTop; render(); view.scrollTop = y; talkEnd(); $('[name=cmd]')?.focus(); return; }
-  if (f && f !== document.body && ['TEXTAREA', 'INPUT', 'SELECT'].includes(f.tagName) && view.contains(f) && f.type !== 'checkbox' && f.tagName !== 'SELECT') return; const y = view.scrollTop; render(); view.scrollTop = y; });
+// While a finger or the mouse is down nothing is redrawn: a button replaced in the middle of a press never gets its click.
+let held = false, late = false, letGo; const down = () => { held = true; clearTimeout(letGo); }, up = () => { clearTimeout(letGo); letGo = setTimeout(() => { held = false; if (late) { late = false; refresh(); } }, 60); };
+addEventListener('pointerdown', down, true); for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, up, true);
+flow.onState(s => { S = s; if (held) late = true; else refresh(); });
+function refresh() { const f = document.activeElement; if (f?.name === 'cmd' && !f.value) { const y = view.scrollTop; render(); view.scrollTop = y; talkEnd(); $('[name=cmd]')?.focus(); return; }
+  if (f && f !== document.body && ['TEXTAREA', 'INPUT', 'SELECT'].includes(f.tagName) && view.contains(f) && f.type !== 'checkbox' && f.tagName !== 'SELECT') return; const y = view.scrollTop; render(); view.scrollTop = y; }
 window.addEventListener('beforeunload', flush);
 flow.onRecording(t => { recorded = t; const b = $('.keybox.rec'); if (b) b.textContent = t; });
 (async () => { S = await flow.state(); render(); if (PH) return; mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && !['default', 'communications'].includes(d.deviceId)); if (page === 'settings') render(); })();

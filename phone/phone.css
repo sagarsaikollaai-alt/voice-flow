@@ -1,8 +1,8 @@
 /* The PC interface on a narrow screen: pages below, menu along the bottom. */
-#drag,.brand,.grow,nav #engine{display:none}
+#drag,.brand,nav .grow,nav #engine{display:none}
 body{flex-direction:column-reverse;font-size:15px;-webkit-tap-highlight-color:transparent}
 nav{width:auto;flex-direction:row;padding:6px 6px 8px;gap:2px;justify-content:space-around;border-top:1px solid var(--line)}
-nav button{padding:11px 4px;font-size:12.5px;text-align:center;flex:1;min-width:0}
+nav button{padding:11px 2px;font-size:11.5px;text-align:center;flex:1;min-width:0}
 main{margin:8px 8px 0;padding:22px 18px 28px;min-height:0;border-radius:18px}
 h1{font-size:27px}.head{flex-wrap:wrap}.stats{gap:6px}.stat{padding:5px 11px;font-size:12.5px}.hero{padding:18px}.hero h3{font-size:19px}
 .how{margin:0;padding-left:20px;display:grid;gap:7px}

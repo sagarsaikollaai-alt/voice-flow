@@ -87,7 +87,7 @@ async function finish(app) {
 // ---- downloads ------------------------------------------------------------------
 let now = '', queue = Promise.resolve();
 function pack(p, act) {
-  if (!PACKS.includes(p)) return; const g = getting[p];
+  if (!PACKS.includes(p)) return; log(act, p); const g = getting[p];
   if (act === 'stop') { if (now === p) N.pause(); else delete getting[p]; return push(); }
   if (act === 'remove') { if (g?.step) return; return queue = queue.then(() => call('remove', { pack: p, files: of(p).map(f => f.to) })).catch(e => log('remove', e.message)); }
   if (act !== 'get' || g?.step || have(p)) return; const files = missing(p), total = size(of(p)), before = total - size(files); getting[p] = { step: 'Waiting', done: before, total }; if (p in db.settings.languages) { db.settings.languages[p] = true; save(); } push();
