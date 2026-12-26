@@ -1,5 +1,4 @@
 // Gives the shared interface (ui/app.js) the same "flow" calls it has on a PC.
-Map.groupBy ||= (xs, f) => { const m = new Map(); for (const x of xs) { const k = f(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return m; };
 (() => {
   let n = 0; const wait = new Map(), on = {}, ask = (name, ...args) => new Promise(ok => { wait.set(++n, ok); Native.ask(n, name, JSON.stringify(args)); }), hook = k => f => { on[k] = f; };
   window.fromNative = (k, x) => on[k]?.(x); window.answer = (id, x) => { wait.get(id)?.(x); wait.delete(id); };
