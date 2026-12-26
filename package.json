@@ -80,7 +80,8 @@
       "include": "build/installer.nsh",
       "runAfterFinish": true,
       "installerIcon": "build/voiceflow.ico",
-      "uninstallDisplayName": "Voice Flow"
+      "uninstallDisplayName": "Voice Flow",
+      "differentialPackage": false
     },
     "electronDist": "node_modules/electron/dist"
   }
