@@ -48,6 +48,8 @@ class Stream {
     for (const v of this.voiced) { if (v > until) break; while (T[i] < v + 0.25) { prev = T[i++]; n = 0; } if (v - prev > 0.7) worst = Math.max(worst, ++n); }
     return worst * FRAME / RATE;
   }
+  // Quietest moment between two times (seconds).
+  dip(a, b) { let at = b, low = Infinity; const S = 640; for (let p = Math.max(0, a * RATE | 0); p + S <= Math.min(this.n, b * RATE); p += 160) { let s = 0; for (let i = p; i < p + S; i++) s += this.buf[i] * this.buf[i]; if (s < low) { low = s; at = (p + S / 2) / RATE; } } return at; }
   // Listen again to one stretch of the recording (seconds).
   again(a, b) { return this.decode(this.buf.slice(Math.max(0, a * RATE | 0), Math.min(this.n, b * RATE | 0))); }
   // Results already in hand, without waiting.

@@ -5,3 +5,4 @@ Voice Flow uses these projects:
 - sherpa-onnx, Apache 2.0; ONNX Runtime, MIT; llama.cpp, MIT; node-llama-cpp, MIT; Koffi, MIT; Electron, MIT
 - Microsoft Visual C++ runtime files
 - English word list: SCOWL, Copyright 2000-2016 by Kevin Atkinson. Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Provided "as is" without express or implied warranty. (via wordlist-english, MIT)
+- AI4Bharat IndicTrans2 200M (Indian languages to English), MIT (https://huggingface.co/ai4bharat/indictrans2-indic-en-dist-200M), ONNX int8 by hari31416; ONNX Runtime for Node, MIT

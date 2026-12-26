@@ -32,6 +32,9 @@ const long = async (ms, name) => { const k = keysOf(C.DEFAULT.long); K.hold(k); 
   // Twice in a row without restarting. The recording starts again once the microphone has been closed for 15 seconds.
   await session('en', async s => { await dictate('en', 'english', hold, s); await sleep(16500); await dictate('en', 'english-again', hold, s, 1); });
   await session('en', s => dictate('en', 'long-speaking', long, s));
+  // "Translate this to English", then the Telugu speaker.
+  execFileSync('say', ['-o', path.join(__dirname, 'cmd.wav'), '--data-format=LEI16@48000', '[[slnc 700]] Translate this to English.']); const long3 = require('../join-wav')(path.join(__dirname, 'translate.wav'), [path.join(__dirname, 'cmd.wav')], [path.join(__dirname, 'te.wav'), .4]);
+  await session('translate', async s => { await fresh(); await hold((long3 - 5.5) * 1000, 'translate'); for (let i = 0; i < 160 && !/ done | dictation /.test(s.log()); i++) await sleep(250); await sleep(1500); const got = await doc(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate/i.test(got), got); });
   // Edit by voice: select text, hold the keys, say the change.
   execFileSync('say', ['-o', path.join(__dirname, 'edit.wav'), '--data-format=LEI16@48000', '[[slnc 900]] Rewrite this in a polite and formal way. [[slnc 4000]]']);
   await session('edit', async s => {

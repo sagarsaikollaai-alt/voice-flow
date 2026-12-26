@@ -20,7 +20,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Voice-Flow-Windows, path: dist/Voice-Flow-Setup.exe, compression-level: 0, retention-days: 14, if-no-files-found: error }
       - uses: actions/cache@v4
-        with: { path: models-ci, key: models-win-1 }
+        with: { path: models-ci, key: models-win-2 }
       - run: node test/mac/models.js models-ci
       - name: Install the public version, then update it like a person would
         shell: pwsh

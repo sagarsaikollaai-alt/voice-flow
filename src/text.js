@@ -52,4 +52,8 @@ function applyTone(s, tone) {
 // Fillers, spoken corrections or lists that simple rules cannot fix.
 const needsCleanup = s => /\b(no wait|scratch that|i mean|actually|sorry|you know|kind of|sort of|first(ly)?\b.*\bsecond|um+|uh+|er+m*)\b|\b(\w+)[, ]+\3\b/i.test(s) && count(s) >= 4;
 const finish = (s, lang) => /[.!?।…\n]$/.test(s) || !s ? s : s + languages.stop(lang);
-module.exports = { words, count, distance, removeFillers, applyDictionary, exactSnippet, inlineSnippets, acceptCleanup, category, applyTone, finish, needsCleanup, script, tidy };
+// Whole sentences, joined into pieces of at most "max" letters.
+const sentences = s => s.split(/(?<=[.!?।])\s+|\n+/).filter(x => x.trim());
+function chunks(s, max) { const out = []; for (const x of sentences(s)) { if (out.length && out.at(-1).length + x.length < max) out[out.length - 1] += ' ' + x; else out.push(x); } return out; }
+const asksEnglish = s => require('./command').english(s.split(/\s+/).map(w => ({ w }))) > 0 || /\b(translat\w*|in|into|to)\b.*\benglish\b/i.test(s);
+module.exports = { sentences, chunks, asksEnglish, words, count, distance, removeFillers, applyDictionary, exactSnippet, inlineSnippets, acceptCleanup, category, applyTone, finish, needsCleanup, script, tidy };

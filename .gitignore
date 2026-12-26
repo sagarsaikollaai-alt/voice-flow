@@ -6,3 +6,5 @@ shots/
 *.log
 .DS_Store
 test/mac/edit.wav
+test/mac/cmd.wav
+test/mac/translate.wav

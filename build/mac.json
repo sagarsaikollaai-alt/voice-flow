@@ -3,17 +3,39 @@
   "productName": "Voice Flow",
   "asar": false,
   "npmRebuild": false,
-  "electronLanguages": ["en"],
-  "directories": { "output": "dist", "buildResources": "build" },
-  "files": ["main.js", "preload.js", "src/**", "ui/**", "build/indic.patch", "THIRD-PARTY.txt", "node_modules/**", "!**/*.{md,map,ts,mts,cts}"],
+  "electronLanguages": [
+    "en"
+  ],
+  "directories": {
+    "output": "dist",
+    "buildResources": "build"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "src/**",
+    "ui/**",
+    "build/indic.patch",
+    "THIRD-PARTY.txt",
+    "node_modules/**",
+    "!**/*.{md,map,ts,mts,cts}",
+    "!node_modules/onnxruntime-node/bin/napi-v6/{win32,linux}/**"
+  ],
   "mac": {
-    "target": ["dmg"],
+    "target": [
+      "dmg"
+    ],
     "icon": "build/icon.png",
     "category": "public.app-category.productivity",
     "identity": "-",
     "hardenedRuntime": false,
     "gatekeeperAssess": false,
-    "extendInfo": { "NSMicrophoneUsageDescription": "Voice Flow listens while you dictate. Your voice stays on this Mac." }
+    "extendInfo": {
+      "NSMicrophoneUsageDescription": "Voice Flow listens while you dictate. Your voice stays on this Mac."
+    }
   },
-  "dmg": { "title": "Voice Flow", "artifactName": "Voice-Flow-Mac-${arch}.dmg" }
+  "dmg": {
+    "title": "Voice Flow",
+    "artifactName": "Voice-Flow-Mac-${arch}.dmg"
+  }
 }

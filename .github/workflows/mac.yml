@@ -16,7 +16,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "Voice-Flow-Mac-${{ matrix.arch }}", path: dist/*.dmg, compression-level: 0, retention-days: 14 }
       - uses: actions/cache@v4
-        with: { path: models-ci, key: models-1 }
+        with: { path: models-ci, key: models-2 }
       - run: node test/mac/models.js models-ci
       - name: Install like a person would
         run: |

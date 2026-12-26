@@ -1,6 +1,6 @@
 const { app, ClipboardItem, BrowserWindow, ipcMain, screen, clipboard, Tray, Menu, nativeImage, session, globalShortcut, net, dialog, systemPreferences, shell } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), { fork } = require('child_process');
-const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers');
+const { mac, keys: sys, sound } = require('./src/system'), T = require('./src/text'), { Stream, RATE } = require('./src/stream'), { decide, join, settle, pair, translation } = require('./src/language'), { script } = require('./src/languages'), { Hotkeys } = require('./src/hotkeys'), chords = require('./src/chords'), models = require('./src/models'), { removeTone } = require('./src/tone'), { convert } = require('./src/numbers');
 
 const DIR = require('./src/home').data(), FILE = path.join(DIR, 'data.json');
 fs.mkdirSync(DIR, { recursive: true });
@@ -55,6 +55,8 @@ const llm = worker(() => {
   }
   return fork(path.join(root, 'src/llm.mjs'), [path.join(MODELS.startsWith(__dirname) ? root + MODELS.slice(__dirname.length) : MODELS, 'llm/qwen3.5-2b-q4_k_m.gguf')], { ...forkOpt, execArgv: flags, cwd: root });
 }, m => { if (m.ready) { llmState = m.ready; log('text model', m.ready); } if (m.failed && !quitting) { llmState = 'off'; log('llm failed', m.failed); } push(); });
+
+const nmt = worker(() => fork(path.join(__dirname, 'src/nmt.js'), [path.join(MODELS, 'translate')], forkOpt));
 
 // ---- windows ---------------------------------------------------------------
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
@@ -158,24 +160,34 @@ ipcMain.on('audio-end', (e, r) => { if (e.sender === bar.webContents) taking?.en
 // A small lean towards the languages this person actually uses.
 const habit = () => { const h = db.history.filter(x => x.mode === 'dictate').slice(0, 30); return h.length < 5 ? 0 : 0.06 * (h.filter(x => x.lang === 'en').length / h.length - 0.5); };
 async function transcribe(s, mode) {
+  if (mode === 'dictate') { const t = await translation(s.streams.en, s.streams.indic).catch(e => { log('translation', e.message); return null; }); if (t?.parts.length) return translate(t.parts); }
   const want = mode !== 'dictate' ? 'en' : db.settings.language;
   if (want === 'auto') return settle(s.streams.en, s.streams.indic, lastLang, habit(), db.settings.mixed);
   s.streams[want].release(); // it may have been paused while guessing the language
   const p = await s.streams[want].finish(), lang = want === 'en' ? 'en' : decide([], p).lang;
   return { lang, margin: 0, raw: join(p, lang), alt: Promise.resolve('') };
 }
+// Everything after "translate this to English" comes out in English, whatever language it was said in.
+async function translate(parts) {
+  const said = parts.map(p => p.text).join(' '); if (parts.every(p => p.lang === 'en')) return { lang: 'en', margin: 0, raw: said, said, translated: true, alt: Promise.resolve('') };
+  if (models.missing(MODELS, models.LATER).length) throw new Error('The translation model is still downloading. Try again in a few minutes');
+  const out = await nmt.ask({ parts }, 60000); return { lang: 'en', margin: 0, raw: out.join(' '), said, translated: true, alt: Promise.resolve(said) };
+}
 ipcMain.on('bar-action', (_, a) => { log('bar button', a); if (keys.state === 'locked' || keys.state === 'locking') { const m = keys.mode; keys.reset(); keys.emit(a === 'done' ? 'stop' : 'cancel', m); } });
 
 async function polish(raw, lang, app) {
   let s = T.applyDictionary(lang === 'en' ? T.removeFillers(raw) : raw, db.dictionary);
   const whole = T.exactSnippet(s, db.snippets); if (whole) return whole.text;
-  // English only, and only when there is something to fix: the speech model already punctuates.
+  // Grammar and wording, English only.
   // Telugu and Hindi skip it: in testing the text model translated Telugu to English and altered Hindi.
-  if (db.settings.cleanup && lang === 'en' && ['gpu', 'cpu'].includes(llmState) && raw.length < 1800 && T.needsCleanup(raw)) { // very long dictations only get the instant rules
-    try {
-      const out = await llm.ask({ kind: 'clean', text: raw, dictionary: db.dictionary.map(d => d.word) }, 12000);
-      if (T.acceptCleanup(raw, out, lang)) s = T.applyDictionary(out, db.dictionary); else log('cleanup rejected');
-    } catch (e) { log('cleanup', e.message); }
+  if (db.settings.cleanup && lang === 'en' && (llmState === 'gpu' ? T.count(raw) >= 3 : llmState === 'cpu' && raw.length < 700 && T.needsCleanup(raw))) { // without a graphics chip it is too slow to run every time
+    // A long dictation is corrected a few sentences at a time; a part that fails keeps its own words.
+    const out = []; const until = Date.now() + 30000;
+    for (const part of T.chunks(raw, 500)) {
+      let fixed = T.removeFillers(part); try { if (Date.now() < until) { const r = await llm.ask({ kind: 'polish', text: part, dictionary: db.dictionary.map(d => d.word) }, 12000); if (T.acceptCleanup(part, r, lang)) fixed = r; else log('cleanup rejected'); } } catch (e) { log('cleanup', e.message); }
+      out.push(fixed);
+    }
+    s = T.applyDictionary(out.join(' '), db.dictionary);
   }
   if (db.settings.numbers) s = convert(s, lang); if (db.settings.numbers && lang !== 'en') for (const l of ['hi', 'te', 'en']) if (l !== lang && (l === 'en' ? /[a-z]/i : l === 'hi' ? /[\u0905-\u0939]/ : /[\u0c05-\u0c39]/).test(s)) s = convert(s, l);
   const tone = db.tones[T.category(app || { exe: '', title: '' })];
@@ -219,21 +231,22 @@ async function handle(mode, s, where, t0) {
   try {
     const seconds = s.samples / RATE;
     if (seconds < .3 || s.peak < .0015) { setBar('note', { text: "Didn't hear anything. Check your microphone" }); return ''; }
-    const [picked, { lang, margin, raw, alt }] = [mode === 'command' ? await selection() : '', await transcribe(s, mode)], t1 = Date.now();
+    const [picked, { lang, margin, raw, alt, said, translated }] = [mode === 'command' ? await selection() : '', await transcribe(s, mode)], t1 = Date.now();
     if (!raw) { setBar('note', { text: "Didn't catch that" }); return ''; }
     if (mode !== 'command') lastLang = lang;
     let text;
     if (mode === 'command') {
       if (!['gpu', 'cpu'].includes(llmState)) throw new Error('The text model is still loading');
       if (picked.length > 6000) throw new Error('That selection is too long to edit');
-      text = await llm.ask({ kind: 'edit', instruction: raw, text: picked }, 90000);
+      const cmd = script(picked, '') && T.asksEnglish(raw); // translating selected text is a job for the translation model
+      text = cmd ? await polish((await translate(T.sentences(picked).map(x => ({ text: x, lang: script(x, 'en') })))).raw, 'en', where) : await llm.ask({ kind: 'edit', instruction: raw, text: picked }, 90000);
       if (!text) throw new Error('No result, your text is unchanged');
     } else text = await polish(raw, lang, where);
     last = text; const t2 = Date.now(); const ok = await paste(text, where);
-    log('done', mode, lang, 'margin', margin.toFixed(2), 'audio', seconds.toFixed(1) + 's', 'speech', t1 - t0 + 'ms', 'ready', t2 - t0 + 'ms');
+    log('done', translated ? 'translate' : mode, lang, 'margin', margin.toFixed(2), 'audio', seconds.toFixed(1) + 's', 'speech', t1 - t0 + 'ms', 'ready', t2 - t0 + 'ms');
     const words = T.count(mode === 'command' ? raw : text), day = new Date().toLocaleDateString('en-CA');
     db.totals.words += words; db.totals.seconds += seconds; db.totals.days[day] = (db.totals.days[day] || 0) + words;
-    if (db.settings.saveHistory) { const item = { id: Date.now(), mode, lang, raw, text, alt: '', app: (where?.exe || '').replace(/\.exe$/, ''), words }; db.history.unshift(item); if (mode !== 'command') alt.then(a => { if (a) { item.alt = a; save(); push(); } }); db.history.length = Math.min(db.history.length, 1000); }
+    if (db.settings.saveHistory) { const item = { id: Date.now(), mode, lang, raw: translated ? said : raw, text, alt: '', app: (where?.exe || '').replace(/\.exe$/, ''), words }; db.history.unshift(item); if (mode !== 'command') alt.then(a => { if (a) { item.alt = a; save(); push(); } }); db.history.length = Math.min(db.history.length, 1000); }
     save(); push(); if (ok) setBar('idle'); return text;
   } finally { busy = false; }
 }
@@ -268,7 +281,7 @@ const startup = () => app.setLoginItemSettings(mac ? { openAtLogin: !!db.setting
 const show = () => { main.show(); main.focus(); };
 app.on('second-instance', show); app.on('activate', show); // a click on the Dock icon
 app.on('before-quit', () => { quitting = true; });
-app.on('will-quit', () => { quiet.restore(); globalShortcut.unregisterAll(); asr.en.stop(); asr.indic.stop(); llm.stop(); });
+app.on('will-quit', () => { quiet.restore(); globalShortcut.unregisterAll(); asr.en.stop(); asr.indic.stop(); llm.stop(); nmt.stop(); });
 app.on('window-all-closed', () => {});
 app.on('web-contents-created', (_, c) => { c.setWindowOpenHandler(() => ({ action: 'deny' })); c.on('will-navigate', e => e.preventDefault()); });
 app.whenReady().then(async () => {
@@ -291,7 +304,7 @@ app.whenReady().then(async () => {
     keys.tick({ mods, key: hit?.[0] || '', space: active && sys.down(sys.VK.space), esc: active && sys.down(sys.VK.esc), other: (any || active) && sys.otherKeyDown(hit ? [hit[1]] : []) }, Date.now());
   }, 12);
   screen.on('display-metrics-changed', placeBar);
-  if (models.missing(MODELS).length) { setup = { total: models.FILES.reduce((s, f) => s + f.size, 0), done: 0, step: 'waiting' }; push(); } else engines();
+  if (models.missing(MODELS, models.NEEDED).length) { setup = { total: models.FILES.reduce((s, f) => s + f.size, 0), done: 0, step: 'waiting' }; push(); } else engines();
 });
 // ---- Mac only --------------------------------------------------------------
 // macOS asks the person before an app may use the microphone or type into other apps.
@@ -319,7 +332,16 @@ ipcMain.handle('allow', async (e, what) => {
 async function engines() {
   llm.up();
   await Promise.all(['en', 'indic'].map(r => asr[r].ask({}, 90000).catch(e => log('load', r, e.message))));
-  ready = true; push(); log('speech models ready');
+  ready = true; push(); log('speech models ready'); translator();
+}
+// People who update get the translation model in the background, without waiting for it.
+async function translator() {
+  for (let i = 0; models.missing(MODELS, models.LATER).length; i++) {
+    try { await models.download(MODELS, () => {}, { files: models.LATER, get: (u, o) => net.fetch(u, o) }); log('translation model downloaded'); }
+    catch (e) { log('translation model', e.message); if (quitting) return; await sleep(Math.min(3600e3, 60e3 * 2 ** i)); }
+  }
+  // Loaded ahead of time only where there is plenty of memory; elsewhere the first translation loads it.
+  if (os.totalmem() > 12e9) nmt.ask({}, 90000).then(() => log('translation ready'), e => log('translation', e.message));
 }
 ipcMain.handle('setup', async (e, act) => {
   if (!own(e)) return; if (act === 'pause') return job?.abort(); if (job || ready || !setup) return;

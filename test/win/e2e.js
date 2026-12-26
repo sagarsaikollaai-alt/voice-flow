@@ -47,5 +47,13 @@ const wav = n => path.resolve(__dirname, '../mac', n + '.wav');
     for (let i = 0; i < 400 && !ended(s); i++) await sleep(250); await sleep(1500); const got = p.read(); shot('edit');
     check('edit by voice', got !== before && /file/i.test(got) && !got.includes(before) && !/happy to|assist|let me know|certainly|i will send/i.test(got), `heard "${s.db().history[0]?.raw}" | ${got}`); check('edit by voice: clipboard is given back', clip() === 'keep me'); p.close();
   });
+  // "Translate this to English", then the Telugu speaker.
+  const cmd = path.join(tmp, 'cmd.wav'), tr = path.join(tmp, 'translate.wav');
+  ps(`Add-Type -A System.Speech; $s=New-Object Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${cmd}',(New-Object Speech.AudioFormat.SpeechAudioFormatInfo 48000,([Speech.AudioFormat.AudioBitsPerSample]::Sixteen),([Speech.AudioFormat.AudioChannel]::Mono))); $s.SpeakSsml('<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><break time="700ms"/>Translate this to English.</speak>'); $s.Dispose()`);
+  const secs = require('../join-wav')(tr, [cmd], [wav('te'), .4]);
+  await session('translate', tr, async s => {
+    const p = await pad(); const c = C.DEFAULT.dictate; press(c); await sleep((secs - 5.5) * 1000); release(c); for (let i = 0; i < 300 && !ended(s); i++) await sleep(250); await sleep(1500);
+    const got = p.read(); shot('translate'); check('translate to English', /calcium/i.test(got) && /potassium/i.test(got) && /metal/i.test(got) && !/[\u0c00-\u0c7f]|translate/i.test(got), got); p.close();
+  });
   console.log(bad ? bad + ' CHECKS FAILED' : 'ALL CHECKS PASSED'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('FAIL', e.stack); process.exit(1); });
