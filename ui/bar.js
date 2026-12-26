@@ -2,25 +2,36 @@ const $ = id => document.getElementById(id), p = $('p'), g = $('c').getContext('
 const LABEL = { en: 'English', hi: 'हिन्दी', te: 'తెలుగు', command: 'Edit', dictate: 'Listening' };
 let source, lastSound = 0, micId = '';
 let ctx, stream, node, chunks = [], on = false, failure = '', opening = null, idleTimer, levels = Array(24).fill(0);
-async function open(mic) {
-  clearTimeout(idleTimer); if (stream && stream.active && setup === mic) return; close(); setup = mic;
+// The microphone is opened by one caller at a time: a second one waits, and never closes it half way.
+let chain = Promise.resolve();
+const open = mic => { const p = chain.then(() => connect(mic)); chain = p.catch(() => {}); return p; };
+async function connect(mic) {
+  clearTimeout(idleTimer); if (stream?.active && node && setup === mic) return; close(); setup = mic;
+  try { await attach(mic); } catch (e) { close(); throw e; }
+}
+async function attach(mic) {
   const audio = { channelCount: 1, echoCancellation: false,  noiseSuppression: true, autoGainControl: true };
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { ...audio, deviceId: { exact: mic } } : audio }); }
   catch (e) { if (!mic) throw e; stream = await navigator.mediaDevices.getUserMedia({ audio }); }
   ctx = new AudioContext({ sampleRate: 16000 }); await ctx.audioWorklet.addModule('worklet.js');
-  node = new AudioWorkletNode(ctx, 'tap'); source = ctx.createMediaStreamSource(stream); source.connect(node); lastSound = 0; node.connect(ctx.destination);
+  node = new AudioWorkletNode(ctx, 'tap'); source = ctx.createMediaStreamSource(stream); source.connect(node); node.connect(ctx.destination);
   node.port.onmessage = e => { lastSound = performance.now(); if (!on) return; chunks.push(e.data); if (chunks.length >= 10) flush(); let m = 0; for (const v of e.data) m = Math.max(m, Math.abs(v)); level = Math.max(level, m); };
 }
 let level = 0, setup = '';
 function flush() { if (!chunks.length) return; const a = new Float32Array(chunks.reduce((n, c) => n + c.length, 0)); let i = 0; for (const c of chunks) { a.set(c, i); i += c.length; } chunks = []; flow.pcm(a.buffer); }
 flow.onGuess(l => { if (p.className === 'recording' || p.className === 'locked') $('l').textContent = LABEL[l] || l; });
-function close() { lastSound = 0; stream?.getTracks().forEach(t => t.stop()); ctx?.close(); stream = ctx = node = source = null; }
+function close() { if (node) node.port.onmessage = null; stream?.getTracks().forEach(t => t.stop()); ctx?.close(); stream = ctx = node = source = null; lastSound = 0; } // no sound yet from the next one, so it cannot look broken while it opens
+let turn = 0, finish = null; // finish: hands over a recording that is still collecting its last word
 flow.onMic(async m => {
-  if (m.on) { micId = m.mic; chunks = []; failure = ''; on = true; opening = open(m.mic).catch(e => { failure = e.name === 'NotAllowedError' ? flow.mac ? 'Allow the microphone in Voice Flow first' : 'Microphone is blocked in Windows settings' : e.name === 'NotFoundError' ? 'No microphone found' : 'Microphone problem: ' + e.message; }); return; }
+  if (m.on) {
+    finish?.(); clearTimeout(idleTimer); const mine = ++turn; micId = m.mic; chunks = []; failure = ''; on = true;
+    opening = open(m.mic).catch(e => { if (mine === turn) failure = e.name === 'NotAllowedError' ? flow.mac ? 'Allow the microphone in Voice Flow first' : 'Microphone is blocked in Windows settings' : e.name === 'NotFoundError' ? 'No microphone found' : 'Microphone problem: ' + e.message; }); return;
+  }
+  const mine = turn; let ended = false;
+  const end = finish = () => { if (ended) return; ended = true; finish = null; if (m.take) { flush(); flow.end(failure ? { error: failure } : {}); } on = false; chunks = []; };
   await opening;
-  if (m.take) await new Promise(r => setTimeout(r, 130)); // keep the end of the last word
-  on = false; if (m.take) { flush(); flow.end(failure ? { error: failure } : {}); } chunks = [];
-  clearTimeout(idleTimer); idleTimer = setTimeout(close, 15000);
+  if (m.take && !ended) await new Promise(r => setTimeout(r, 130)); // keep the end of the last word
+  end(); if (mine === turn) { clearTimeout(idleTimer); idleTimer = setTimeout(close, 15000); }
 });
 flow.onBar(s => { p.className = s.state === 'idle' ? (s.show ? 'idle' : 'idle hidden') : s.state; $('l').textContent = LABEL[s.mode] || (s.state === 'working' ? s.text || '' : ''); $('n').textContent = s.text || ''; });
 $('x').onclick = () => flow.action('cancel'); $('ok').onclick = () => flow.action('done');
@@ -39,5 +50,5 @@ flow.onChime(async kind => {
 // What was already heard is kept even if that fails.
 setInterval(async () => {
   if (!on || !lastSound || performance.now() - lastSound < 2000) return;
-  lastSound = 0; flow.micLost('reconnecting'); close(); try { await open(micId); } catch (e) { flow.micLost('for good: ' + e.message); }
+  flow.micLost('reconnecting'); close(); try { await open(micId); } catch (e) { flow.micLost('for good: ' + e.message); }
 }, 500);
