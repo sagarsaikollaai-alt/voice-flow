@@ -8,7 +8,9 @@ const place = data => path.join(data, 'app'), note = data => path.join(place(dat
 const LINKS = ['node_modules', 'voice', 'build'];
 // The links lead into the installed app, so they go first and by themselves: deleting must never follow them.
 function wipe(dir) { for (const l of LINKS) { const p = path.join(dir, l); let s; try { s = fs.lstatSync(p); } catch { continue; } if (!s.isSymbolicLink()) throw new Error('unexpected folder in an update'); fs.unlinkSync(p); } fs.rmSync(dir, { recursive: true, force: true }); }
-function drop(data) { const c = json(note(data)); fs.rmSync(note(data), { force: true }); if (c) try { wipe(path.join(place(data), c.version)); } catch {} }
+// The folder for updates has to be our own: never a link to somewhere else.
+function real(data) { const p = place(data); let s; try { s = fs.lstatSync(p); } catch { return; } if (s.isSymbolicLink()) fs.unlinkSync(p); }
+function drop(data) { real(data); const c = json(note(data)); fs.rmSync(note(data), { force: true }); if (c) try { wipe(path.join(place(data), c.version)); } catch {} }
 // Which folder to start from. Two failed starts in a row, or an installer with the same or a newer version, end a fetched one.
 function choose(base, data, on) {
   const c = on && json(note(data)); if (!c) return base; const own = json(path.join(base, 'package.json')), dir = path.join(place(data), String(c.version));
@@ -29,10 +31,10 @@ async function check(own, get = fetch, part = 'desktop') {
 }
 async function fetchUpdate(u, data, get = fetch, onBytes) {
   const z = await read(get, FROM() + u.file, u.size, onBytes); if (z.length !== u.size || crypto.createHash('sha256').update(z).digest('hex') !== u.sha) throw new Error('The update arrived damaged. Try again.');
-  const files = JSON.parse(zlib.gunzipSync(z, { maxOutputLength: 5e7 })), dir = path.join(place(data), u.version), tmp = dir + '.tmp'; if (!/^\d+\.\d+\.\d+$/.test(u.version)) throw new Error('bad version');
+  real(data); const files = JSON.parse(zlib.gunzipSync(z, { maxOutputLength: 5e7 })), dir = path.join(place(data), u.version), tmp = dir + '.tmp'; if (!/^\d+\.\d+\.\d+$/.test(u.version)) throw new Error('bad version');
   for (const d of [tmp, dir]) if (fs.existsSync(d)) wipe(d);
   for (const f in files) { const to = path.join(tmp, f); if (!to.startsWith(tmp + path.sep) || LINKS.includes(f.split('/')[0])) throw new Error('bad file in the update'); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, Buffer.from(files[f], 'base64')); }
   fs.renameSync(tmp, dir); fs.writeFileSync(note(data), JSON.stringify({ version: u.version, engine: u.engine, tries: 0 }));
-  for (const d of fs.readdirSync(place(data))) if (d !== u.version && d !== 'current.json' && path.join(place(data), d) !== path.join(__dirname, '..')) try { wipe(path.join(place(data), d)); } catch {}
+  for (const d of fs.readdirSync(place(data))) if (/^\d+\.\d+\.\d+(\.tmp)?$/.test(d) && d !== u.version && path.join(place(data), d) !== path.join(__dirname, '..')) try { wipe(path.join(place(data), d)); } catch {}
 }
 module.exports = { HOME, newer, choose, started, drop, check, fetchUpdate, wipe };
