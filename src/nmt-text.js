@@ -4,6 +4,21 @@ const TAG = { hi: 'hin_Deva', te: 'tel_Telu', bn: 'ben_Beng', pa: 'pan_Guru', gu
 // The same tags as numbers, for the phone.
 const TAG_ID = { hi: 8, te: 15, bn: 10, pa: 30, gu: 17, or: 48, ta: 16, kn: 14, ml: 13 };
 const plainDigits = s => s.replace(/\p{Nd}/gu, c => { const n = c.codePointAt(0); return n < 128 ? c : String((n & 0x7f) - 0x66); });
+// Spoken sentences often arrive joined, without a full stop, and then the model may translate only the first (measured: 3 of 68 joined pairs, none with a full stop). Telugu and Hindi sentences end in a verb, which shows where the stop belongs.
+const END = {
+  te: /(?:(?:స్తా|న్నా|శా|సా|డా|చ్చా|ళ్ళా|ళ్లా|ట్టా|య్యా|యా|ంటా|కుంటా|గా|గలు|లే|తా)(?:రు|డు|యి|ను|ము|వు)|[ిు]ంది|య్యింది|వుంది|లేదు|కాదు|కూడదు|వద్దు|వచ్చు|వాలి|యాలి|ండి)$/,
+  hi: /^(?:है|हैं|हूँ|हूं|था|थी|थे|थीं|चाहिए|दीजिए|कीजिए|.+(?:ूंगा|ूंगी|ूँगा|ूँगी|ेगा|ेगी|ेंगे|ेंगी|ोगे)|होगा|होगी)$/ };
+const NOT_END = /^(?:.*తయారు|.*తేడాను|తాము|ఉండి|సుమారు|వారు|తారు|బంగారు|క్రింది|కింది|వీసాను|రూపాయి|రాయి|నుండి|నుంచి|గుండా|బండి|పండు|రెండు)$/;
+// Words that carry the same sentence on: "that", "and", "which", "so".
+const ON = { te: /^(?:అని|అనే|అనేది|అన్న|అంటే|అంటూ|అనుకు.*|కదా|కాబట్టి|కనుక|గానీ|కూడా|మరియు|లేదా)$/, hi: /^(?:कि|और|जो|या|तो|लेकिन|पर|मगर|क्योंकि|जिस.*|जिन.*|जब|ना|न|नहीं|ताकि|जैसे|जहां|जहाँ|बल्कि|तथा|एवं|व|ही|भी|की|का|के|को|में|से)$/ };
+function stops(s, lang) {
+  if (!END[lang]) return s; const w = s.split(/\s+/).filter(Boolean); let from = 0;
+  return w.map((x, i) => { const n = w[i + 1]; if (/[.?!।]$/.test(x)) { from = i + 1; return x; } if (!n || /[,;:]$/.test(x) || !END[lang].test(x) || NOT_END.test(x) || ON[lang].test(n) || i - from < 2 || w.length - i - 1 < 3) return x; from = i + 1; return x + '.'; }).join(' ');
+}
+// The model was made for one sentence at a time; given several it can skip one. Very short bits stay with their neighbour.
+function oneByOne(s, lang) {
+  const out = []; for (const x of stops(s.normalize('NFC'), lang).split(/(?<=[^\s.\d][.?!।])\s+/)) if (x.trim()) { if (out.length && (x.split(/\s+/).length < 3 || out.at(-1).split(/\s+/).length < 3)) out[out.length - 1] += ' ' + x; else out.push(x); } return out;
+}
 function prepare(s, lang) {
   s = plainDigits(s.normalize('NFC')).replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   s = [...s].map(c => indian(c) && c !== '।' && c !== '॥' ? toHindi(c) : c).join('');
@@ -23,4 +38,4 @@ class Tokenizer {
   decode(ids) { return ids.filter(i => i > 3).map(i => this.words[i] ?? '').join('').replace(/▁/g, ' ').trim(); }
 }
 const tidyEnglish = s => s.replace(/ ([.,!?;:%)\]}])/g, '$1').replace(/([([{]) /g, '$1').replace(/ ?' ?(s|t|re|ve|ll|d|m|clock)\b/gi, "'$1").replace(/(\w) - (\w)/g, '$1-$2').replace(/" ([^"]*?) "/g, '"$1"').replace(/\s+/g, ' ').trim();
-module.exports = { Tokenizer, prepare, tidyEnglish, TAG, TAG_ID, known: l => l in TAG && l in LANGS };
+module.exports = { Tokenizer, stops, oneByOne, prepare, tidyEnglish, TAG, TAG_ID, known: l => l in TAG && l in LANGS };

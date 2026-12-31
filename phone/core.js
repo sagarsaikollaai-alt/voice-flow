@@ -1,6 +1,6 @@
 // The brain of the phone app. Runs in a hidden page and uses the same language rules as the PC app (src/). Native gives it sound, engines and storage.
 const T = require('../src/text'), { Stream, RATE } = require('../src/stream'), { settle, pair, translation, join } = require('../src/language'), { script, which, stop } = require('../src/languages');
-const { convert } = require('../src/numbers'), { words } = require('../src/words'), { prompt } = require('../src/prompts'), { prepare, tidyEnglish, TAG_ID } = require('../src/nmt-text'), MODELS = require('../src/packs').filter(f => f.only !== 'pc');
+const { convert } = require('../src/numbers'), { words } = require('../src/words'), { prompt } = require('../src/prompts'), { prepare, tidyEnglish, oneByOne, TAG_ID } = require('../src/nmt-text'), MODELS = require('../src/packs').filter(f => f.only !== 'pc');
 const N = window.Native, log = (...a) => N.log(a.join(' '));
 
 // ---- calls into native: each gets a number, the answer comes back through done() ----
@@ -64,7 +64,7 @@ async function transcribe(s) {
 }
 async function translate(parts) {
   if (!have('translate') && parts.some(p => p.lang !== 'en')) throw new Error('First add “Translate to English” in the Voice Flow app');
-  const out = []; for (const p of parts) out.push(p.lang === 'en' ? p.text : tidyEnglish((await call('translate', { text: prepare(p.text, p.lang), tag: TAG_ID[p.lang] })).toString()));
+  const out = []; for (const p of parts) { if (p.lang === 'en') out.push(p.text); else for (const s of oneByOne(p.text, p.lang)) out.push(tidyEnglish((await call('translate', { text: prepare(s, p.lang), tag: TAG_ID[p.lang] })).toString())); }
   return { lang: 'en', raw: out.join(' '), said: parts.map(p => p.text).join(' '), translated: parts.some(p => p.lang !== 'en') };
 }
 // ---- writing ------------------------------------------------------------------

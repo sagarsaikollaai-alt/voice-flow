@@ -1,5 +1,5 @@
 // Translation process: Telugu, Hindi and other Indian languages to English (AI4Bharat IndicTrans2). Nothing leaves this computer.
-const ort = require('onnxruntime-node'), fs = require('fs'), path = require('path'), os = require('os'), { Tokenizer, tidyEnglish } = require('./nmt-text');
+const ort = require('onnxruntime-node'), fs = require('fs'), path = require('path'), os = require('os'), { Tokenizer, tidyEnglish, oneByOne } = require('./nmt-text');
 const D = process.argv[2], read = f => JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')), big = a => new ort.Tensor('int64', BigInt64Array.from(a, BigInt), [1, a.length]);
 const ready = (async () => {
   const o = { intraOpNumThreads: Math.max(2, Math.min(4, os.cpus().length >> 1)) }, tok = new Tokenizer(read('tokenizer_src.json'), read('tokenizer_tgt.json'));
@@ -16,5 +16,5 @@ async function translate(text, lang) {
   return tidyEnglish(tok.decode(out));
 }
 let chain = Promise.resolve();
-process.on('message', m => { chain = chain.then(async () => { const out = []; for (const p of m.parts || []) out.push(p.lang === 'en' ? p.text : await translate(p.text, p.lang)); if (!m.parts) await ready; return out; }).then(r => process.send({ id: m.id, result: r }), e => process.send({ id: m.id, error: String(e.message || e) })); });
+process.on('message', m => { chain = chain.then(async () => { const out = []; for (const p of m.parts || []) { if (p.lang === 'en') { out.push(p.text); continue; } const said = []; for (const s of oneByOne(p.text, p.lang)) said.push(await translate(s, p.lang)); out.push(said.join(' ')); } if (!m.parts) await ready; return out; }).then(r => process.send({ id: m.id, result: r }), e => process.send({ id: m.id, error: String(e.message || e) })); });
 process.on('disconnect', () => process.exit(0));
