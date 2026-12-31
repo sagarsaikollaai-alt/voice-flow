@@ -19,7 +19,7 @@
     "sherpa-onnx-node": "^2.0.4"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "rcedit": "^5.0.2"
@@ -87,5 +87,9 @@
       "differentialPackage": false
     },
     "electronDist": "node_modules/electron/dist"
+  },
+  "overrides": {
+    "adm-zip": ">=0.6.1",
+    "tar": "^8.2.3"
   }
 }

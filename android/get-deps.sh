@@ -11,4 +11,5 @@ x86_64 x86_64 9492bc2c14f1ad28bc338786371312ab852e0ddf9cea5f0bd21744f6d1dcca8e"
 curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o include/c-api.h "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$SHERPA/sherpa-onnx/c-api/c-api.h"
 for h in c_api cxx_api cxx_inline float16 ep_c_api error_code; do curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "include/onnxruntime_$h.h" "https://raw.githubusercontent.com/microsoft/onnxruntime/v$ORT/include/onnxruntime/core/session/onnxruntime_$h.h"; done
 [ -d llama.cpp ] || git clone -q --depth 1 -b "$LLAMA" https://github.com/ggml-org/llama.cpp
+[ "$(git -C llama.cpp rev-parse HEAD)" = 5595b906da7fe0e9b60bdfa70ad657db6ca9e230 ] || { echo 'llama.cpp is not the expected version'; exit 1; }
 ls include jniLibs/*; git -C llama.cpp rev-parse HEAD

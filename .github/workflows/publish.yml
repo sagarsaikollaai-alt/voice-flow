@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUNS: "${{ inputs.runs }}", TAG: "${{ inputs.tag }}", NOTES: "${{ inputs.notes }}", REASON: "${{ inputs.reason }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # The small in-app updates: only the app's own code, signed.
       - run: npm ci --ignore-scripts --no-audit --no-fund && node tools/voice.js && node tools/phone-bundle.js && node tools/update.js update "$NOTES" && test "$(node -p "require('./package.json').version")" = "${TAG#v}"
         env: { VF_UPDATE_KEY: "${{ secrets.VF_UPDATE_KEY }}" }

@@ -23,6 +23,7 @@ const log = () => { try { return fs.readFileSync(path.join(tmp, 'voiceflow.log')
   if (mode.startsWith('long')) set({}); await sleep(secs * 1000 + 700); if (mode === 'long') { if (process.env.MINUTE) console.log('finish pressed after', ((Date.now() - T9) / 1000).toFixed(1) + 's'); set(k); await sleep(120); } if (mode === 'longcancel') { set({ esc: 1 }); await sleep(100); } if (mode === 'lock') { set(k); await sleep(400); } if (mode === 'cancel') { set({ ...k, esc: 1 }); await sleep(100); } set({});
   for (let i = 0; i < 40 && !/ done | dictation /.test(log()); i++) { if (mode === 'cancel' && i > 10) break; await sleep(250); } await sleep(4000);
   let got; try { got = JSON.parse(fs.readFileSync(path.join(tmp, 'data.json'))).history[0]?.text; } catch {}
+  if (process.env.RAW) try { const h = JSON.parse(fs.readFileSync(path.join(tmp, 'data.json'))).history[0]; console.log('HEARD:', h.raw); } catch {}
   if (mode === 'control') return console.log('control:', log().split('\n').filter(l => /control/.test(l)).map(l => l.slice(25)).join(' || '));
   if (mode === 'cancel') return console.log('cancel:', got ? 'FAILED, text was produced' : 'ok, nothing typed');
   const a = [...T.words(row[2]).join('')], b = [...T.words(got || '').join('')];

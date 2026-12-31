@@ -91,7 +91,7 @@ function setBar(state, extra = {}) {
   bar.setIgnoreMouseEvents(DRY || state !== 'locked');
   if (state === 'note') barTimer = setTimeout(() => setBar('idle'), 3200);
 }
-const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, packs: packs(), better: models.have(MODELS, 'better'), ready, needs, llm: llmState, version: OWN.version, update });
+const view = () => ({ labels: Object.fromEntries(Object.entries(db.settings.chords).map(([k, c]) => [k, c ? chords.label(c) : ''])), settings: db.settings, tones: db.tones, dictionary: db.dictionary, snippets: db.snippets, notes: db.notes, history: db.history.filter(x => x.mode !== 'control'), totals: db.totals, packs: packs(), better: models.have(MODELS, 'better'), ready, needs, llm: llmState, version: OWN.version, update: update && { ...update, proof: undefined } });
 // What can be added, how big it is, and how far a download is.
 const packs = () => Object.fromEntries(models.PACKS.map(p => [p, { size: models.size(p), have: models.have(MODELS, p) || models.old(MODELS) && (p === 'te' || p === 'hi'), keep: models.old(MODELS) && (p === 'te' || p === 'hi'), ...getting[p] }]));
 const push = () => main && !main.isDestroyed() && main.webContents.send('state', view());
@@ -179,7 +179,7 @@ function listen() {
 const add = (s, x) => { if (db.settings.sounds && s.samples < RATE) removeTone(x); s.samples += x.length; for (const v of x) if (v > s.peak) s.peak = v; for (const k in s.streams) s.streams[k].push(x); };
 ipcMain.on('pcm', (e, b) => { const s = taking?.s || live; if (s && e.sender === bar.webContents) add(s, new Float32Array(b)); });
 const capture = s => new Promise((ok, no) => { const t = setTimeout(() => { taking = null; no(new Error('No sound from the microphone')); }, 4000); taking = { s, end: r => { clearTimeout(t); taking = null; r.error ? no(new Error(r.error)) : ok(); } }; bar.webContents.send('mic', { on: false, take: true }); });
-ipcMain.on('mic-lost', (_, why) => log('microphone stopped', why));
+ipcMain.on('mic-lost', (e, why) => { if (e.sender === bar.webContents) log('microphone stopped', String(why).slice(0, 200)); });
 ipcMain.on('audio-end', (e, r) => { if (e.sender === bar.webContents) taking?.end(r); });
 // A small lean towards the languages this person actually uses.
 const habit = () => { const h = db.history.filter(x => x.mode === 'dictate').slice(0, 30); return h.length < 5 ? 0 : 0.06 * (h.filter(x => x.lang === 'en').length / h.length - 0.5); };
@@ -197,7 +197,7 @@ async function translate(parts) {
   if (!models.have(MODELS, 'translate')) throw new Error('Add “Translate to English” in Settings first');
   const out = await nmt.ask({ parts }, 60000); return { lang: 'en', margin: 0, raw: out.join(' '), said, translated: true, alt: Promise.resolve(said) };
 }
-ipcMain.on('bar-action', (_, a) => { log('bar button', a); if (keys.state === 'locked' || keys.state === 'locking') { const m = keys.mode; keys.reset(); keys.emit(a === 'done' ? 'stop' : 'cancel', m); } });
+ipcMain.on('bar-action', (e, a) => { if (e.sender !== bar.webContents) return; log('bar button', a); if (keys.state === 'locked' || keys.state === 'locking') { const m = keys.mode; keys.reset(); keys.emit(a === 'done' ? 'stop' : 'cancel', m); } });
 
 async function polish(raw, lang, app, translated) {
   if (translated) raw = T.sentenceCase(raw);
@@ -280,7 +280,7 @@ async function handle(mode, s, where, t0) {
 // ---- interface calls -------------------------------------------------------
 function own(e) { return e.sender === main?.webContents; }
 const LIMITS = { dictionary: ['word', 'heard'], snippets: ['trigger', 'text'], notes: ['text'] };
-ipcMain.handle('state', view);
+ipcMain.handle('state', e => own(e) ? view() : null);
 ipcMain.handle('settings', (e, p) => {
   if (!own(e)) return;
   for (const k of Object.keys(p)) if (k in DEFAULTS.settings) db.settings[k] = p[k];
@@ -301,7 +301,7 @@ ipcMain.handle('tone', (e, cat, tone) => { if (own(e) && cat in db.tones) { db.t
 ipcMain.handle('put', (e, list, item) => { if (!own(e) || !LIMITS[list]) return; const clean = { id: item.id || Date.now(), at: Date.now() }; for (const k of LIMITS[list]) clean[k] = String(item[k] || '').slice(0, 20000); const i = db[list].findIndex(x => x.id === clean.id); i < 0 ? db[list].unshift(clean) : db[list][i] = clean; save(); push(); return clean.id; });
 ipcMain.handle('remove', (e, list, id) => { if (own(e) && (LIMITS[list] || list === 'history')) { db[list] = id === 'all' ? [] : db[list].filter(x => x.id !== id); save(); push(); } });
 ipcMain.handle('swap', async (e, id) => { const x = own(e) && db.history.find(h => h.id === id); if (!x || !x.alt) return; [x.text, x.alt] = [x.alt, x.text]; x.raw = x.text; x.lang = T.script(x.text) === 'latin' ? 'en' : T.script(x.text); await clipboard.writeText(x.text); save(); push(); });
-ipcMain.handle('copy', (_, s) => clipboard.writeText(String(s)));
+ipcMain.handle('copy', (e, s) => own(e) && clipboard.writeText(String(s)));
 
 const startup = () => app.setLoginItemSettings(mac ? { openAtLogin: !!db.settings.startup } : { openAtLogin: !!db.settings.startup, path: process.execPath, args: [...(app.isPackaged ? [] : [`"${__dirname}"`]), '--hidden'] });
 const show = () => { main.show(); main.focus(); };
