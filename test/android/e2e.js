@@ -34,7 +34,7 @@ const near = (f, max) => got => { const a = [...T.words(JSON.parse(fs.readFileSy
   check('opens Settings', await tapText(/^Settings$/)); await sleep(1500); shot('app-settings'); for (const [p, size] of [['hi', 60], ['translate', 117], ['write', 533]]) { check('adds ' + p, await tapText(new RegExp(`^Add · ${size} MB`))); check(p + ' is added', !!await arrives(p, 400000)); await sleep(3000); } shot('app-added'); fs.writeFileSync(path.join(S, 'screen.xml'), sh('cat /sdcard/w.xml'));
   clear(); turnOn(); if (PLAY) check('floating button comes back', !!await until(() => /floating button ready/.test(log()), 20000));
   await dictate('telugu', 'te', { seconds: 9.6, want: near('te', 25) }); await dictate('hindi', 'hi', { seconds: 8, want: near('hi', 25) }); await dictate('english', 'en', EN);
-  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /metal/i.test(g) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(g) });
+  await dictate('translate', 'translate', { seconds: 12.8, want: g => /calcium/i.test(g) && /potassium/i.test(g) && /silver/i.test(g) && /gold/i.test(g) && !/[\u0c00-\u0c7f]|translate|sodium/i.test(g) });
   await dictate('grammar', 'grammar', { seconds: 11.5, want: g => /went to the office/i.test(g) && /two children|2 children/i.test(g) && !/don't gave|childrens/i.test(g) });
   await dictate('middle', 'en', { seconds: 8, before: 'Hello Ravi. Bye.', cursor: 11, want: g => /^Hello Ravi\. In some areas/.test(g) && /Bye\.$/.test(g) });
   // A small update from inside the app.

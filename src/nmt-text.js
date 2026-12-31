@@ -6,9 +6,10 @@ const TAG_ID = { hi: 8, te: 15, bn: 10, pa: 30, gu: 17, or: 48, ta: 16, kn: 14, 
 const plainDigits = s => s.replace(/\p{Nd}/gu, c => { const n = c.codePointAt(0); return n < 128 ? c : String((n & 0x7f) - 0x66); });
 // Spoken sentences often arrive joined, without a full stop, and then the model may translate only the first (measured: 3 of 68 joined pairs, none with a full stop). Telugu and Hindi sentences end in a verb, which shows where the stop belongs.
 const END = {
-  te: /(?:(?:స్తా|న్నా|శా|సా|డా|చ్చా|ళ్ళా|ళ్లా|ట్టా|య్యా|యా|ంటా|కుంటా|గా|గలు|లే|తా)(?:రు|డు|యి|ను|ము|వు)|[ిు]ంది|య్యింది|వుంది|లేదు|కాదు|కూడదు|వద్దు|వచ్చు|వాలి|యాలి|ండి)$/,
+  te: /(?:(?:స్తా|న్నా|శా|చ్చా|ళ్ళా|ళ్లా|ట్టా|య్యా|పోయా|ంటా|గలు|లే|తా|డా)(?:రు|డు|యి|ను|ము|వు)|[^\s]{2}స్తా|[ిు]ంది|య్యింది|లేదు|కాదు|కూడదు|వద్దు|వచ్చు|వాలి|యాలి|[^\s]{3}ండి)$/,
   hi: /^(?:है|हैं|हूँ|हूं|था|थी|थे|थीं|चाहिए|दीजिए|कीजिए|.+(?:ूंगा|ूंगी|ूँगा|ूँगी|ेगा|ेगी|ेंगे|ेंगी|ोगे)|होगा|होगी)$/ };
-const NOT_END = /^(?:.*తయారు|.*తేడాను|తాము|ఉండి|సుమారు|వారు|తారు|బంగారు|క్రింది|కింది|వీసాను|రూపాయి|రాయి|నుండి|నుంచి|గుండా|బండి|పండు|రెండు)$/;
+// Nouns and pronouns that only look like verbs: about, they, silver, from, difference, prepared, places ending in -a ...
+const NOT_END = /^(?:రాస్తా|సుమారు|వారు|తారు|తాను|తాము|గారు|బంగారు|క్రింది|కింది|.*తయారు|.*తేడాను|వీసాను|కెనడాను|.*[-].*|.*(?:వెండి|నుండి|బండి|తిండి|పండి|నిండి))$/;
 // Words that carry the same sentence on: "that", "and", "which", "so".
 const ON = { te: /^(?:అని|అనే|అనేది|అన్న|అంటే|అంటూ|అనుకు.*|కదా|కాబట్టి|కనుక|గానీ|కూడా|మరియు|లేదా)$/, hi: /^(?:कि|और|जो|या|तो|लेकिन|पर|मगर|क्योंकि|जिस.*|जिन.*|जब|ना|न|नहीं|ताकि|जैसे|जहां|जहाँ|बल्कि|तथा|एवं|व|ही|भी|की|का|के|को|में|से)$/ };
 function stops(s, lang) {
@@ -17,7 +18,7 @@ function stops(s, lang) {
 }
 // The model was made for one sentence at a time; given several it can skip one. Very short bits stay with their neighbour.
 // A pause can also cut a Telugu verb in two ("పరిగణిస్తా రు"); its ending alone is no word.
-const whole = (s, lang) => lang === 'te' ? s.replace(/(\S(?:స్తా|న్నా|శా|సా|డా|చ్చా|ళ్ళా|ళ్లా|య్యా|ంటా|తా)) (రు|డు|యి|ను|ము|వు)(?=[\s.,]|$)/g, '$1$2') : s;
+const whole = (s, lang) => lang === 'te' ? s.replace(/(\S(?:స్తా|న్నా|శా|సా|డా|చ్చా|ళ్ళా|ళ్లా|య్యా|ంటా|తా)) (రు|డు|యి|ను|ము|వు)(?=[\s.,]|$)/g, '$1$2').replace(/(\S{2,}ిస్త)(?=\s|$)/g, '$1ారు').replace(/(^|\s)(లో|కి|కు|ను|గా|తో|ని|లు) (?=\2\S)/g, '$1') : s; // the last syllable is sometimes not heard at all; and the start of a word may be heard twice ("లో లోహాలు"): these endings are never words themselves
 function oneByOne(s, lang) {
   const out = []; for (const x of stops(whole(s.normalize('NFC'), lang), lang).split(/(?<=[^\s.\d][.?!।])\s+/)) if (x.trim()) { if (out.length && (x.split(/\s+/).length < 3 || out.at(-1).split(/\s+/).length < 3)) out[out.length - 1] += ' ' + x; else out.push(x); } return out;
 }
