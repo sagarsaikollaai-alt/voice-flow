@@ -16,8 +16,10 @@ function stops(s, lang) {
   return w.map((x, i) => { const n = w[i + 1]; if (/[.?!।]$/.test(x)) { from = i + 1; return x; } if (!n || /[,;:]$/.test(x) || !END[lang].test(x) || NOT_END.test(x) || ON[lang].test(n) || i - from < 2 || w.length - i - 1 < 3) return x; from = i + 1; return x + '.'; }).join(' ');
 }
 // The model was made for one sentence at a time; given several it can skip one. Very short bits stay with their neighbour.
+// A pause can also cut a Telugu verb in two ("పరిగణిస్తా రు"); its ending alone is no word.
+const whole = (s, lang) => lang === 'te' ? s.replace(/(\S(?:స్తా|న్నా|శా|సా|డా|చ్చా|ళ్ళా|ళ్లా|య్యా|ంటా|తా)) (రు|డు|యి|ను|ము|వు)(?=[\s.,]|$)/g, '$1$2') : s;
 function oneByOne(s, lang) {
-  const out = []; for (const x of stops(s.normalize('NFC'), lang).split(/(?<=[^\s.\d][.?!।])\s+/)) if (x.trim()) { if (out.length && (x.split(/\s+/).length < 3 || out.at(-1).split(/\s+/).length < 3)) out[out.length - 1] += ' ' + x; else out.push(x); } return out;
+  const out = []; for (const x of stops(whole(s.normalize('NFC'), lang), lang).split(/(?<=[^\s.\d][.?!।])\s+/)) if (x.trim()) { if (out.length && (x.split(/\s+/).length < 3 || out.at(-1).split(/\s+/).length < 3)) out[out.length - 1] += ' ' + x; else out.push(x); } return out;
 }
 function prepare(s, lang) {
   s = plainDigits(s.normalize('NFC')).replace(/[\u200b-\u200d\ufeff]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");

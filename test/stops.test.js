@@ -10,3 +10,4 @@ test('one sentence stays one', () => {
   for (const s of ['मुझे लगता है कि वह कल नहीं आएगा', 'यह दवा हर एक रोगी को सुबह दी जाती है', 'वह लड़का जो वहाँ खड़ा है और मेरा भाई दोस्त हैं']) assert.equal(cut(s, 'hi'), 1, s);
 });
 test('text with stops, other languages and short bits are left alone', () => { assert.equal(stops('वह आया है। मैं जा रहा हूँ।', 'hi'), 'वह आया है। मैं जा रहा हूँ।'); assert.equal(stops('అతను వచ్చాడు వెళ్ళు', 'te'), 'అతను వచ్చాడు వెళ్ళు'); assert.equal(stops('hello there my friend', 'en'), 'hello there my friend'); });
+test('a verb cut in two is joined again', () => { assert.deepEqual(oneByOne('కాల్షియం పొటాషియం వంటి మూలకాలను లోహాలుగా పరిగణిస్తా రు వెండి బంగారం వంటి లోహాలు కూడా ఉన్నాయి', 'te'), ['కాల్షియం పొటాషియం వంటి మూలకాలను లోహాలుగా పరిగణిస్తారు.', 'వెండి బంగారం వంటి లోహాలు కూడా ఉన్నాయి']); });
